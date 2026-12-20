@@ -512,10 +512,13 @@
     } catch (e) {}
     function qualityRank(it) {
       var tags = ' ' + (it.tags || []).join(' ').toUpperCase() + ' ';
-      return /[ ](4K|UHD|8K|2160P)[ ]/.test(tags) ? 4 : / (FHD|1080P) /.test(tags) ? 3 : / (HD|720P) /.test(tags) ? 2 : / SD /.test(tags) ? 0 : 1;
+      var rank = /[ ](4K|UHD|8K|2160P)[ ]/.test(tags) ? 4 : / (FHD|1080P) /.test(tags) ? 3 : / (HD|720P) /.test(tags) ? 2 : / SD /.test(tags) ? 0 : 1;
+      // A copy for phones or with a low bitrate is the last choice at its size.
+      return / (MOBIL|LOWBIT) /.test(tags) ? rank - 1.5 : rank;
     }
     function variantSkipped(id) { return !!variantSkip[id] && Date.now() - variantSkip[id] < VARIANT_SKIP_MS; }
-    function variantKeyOf(it) { return String(it.name || '').toLowerCase(); }
+    // "Crime+Investigation" and "Crime & Investigation" are one name.
+    function variantKeyOf(it) { return String(it.name || '').toLowerCase().replace(/\s*(\+|&|\band\b|\bund\b)\s*/g, '&'); }
     function chosenCopy(key, copies) {
       var best = null;
       copies.forEach(function (c) { if (c.id === variantPick[key] && !variantSkipped(c.id)) best = c; });

@@ -219,6 +219,11 @@ function home(keys) {
   assert.deepEqual(seen.map(function (n) { return n.name; }), ['Sky Cinema Blockbuster', 'Sky Cinema Blockbuster', 'Sky Cinema Blockbuster']);
   assert.deepEqual(seen.map(function (n) { return names.tagText(n.tags); }), ['HD', 'HEVC HD', '720p HD']);
   assert.strictEqual(names.tidyName('Pro7 (Austria)').name, 'Pro7 (Austria)', 'other words in brackets stay');
+  // How it is received counts as a mark in brackets: Sat, Kabel, Web with its size, Mobil, Low bit.
+  var ways = ['13th Street HD (Sat)', '13th Street HD (Web 1080)', 'RTL (Low bit)', 'X (Mobile)'].map(names.tidyName);
+  assert.deepEqual(ways.map(function (n) { return n.name + '|' + names.tagText(n.tags); }),
+    ['13th Street|Sat HD', '13th Street|Web 1080p HD', 'RTL|Low bit', 'X|Mobil']);
+  assert.strictEqual(names.tidyName('Y (Test)').name, 'Y (Test)');
   console.log('  ✓ quality marks in brackets are read as marks');
 })();
 
