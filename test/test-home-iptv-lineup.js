@@ -201,6 +201,14 @@ function home(keys) {
   x.run(1000);
   assert.deepEqual(x.played, ['a', 'zdf-fhd', 'zdf-hd']);
   assert.strictEqual(x.api.lineupItems().length, 3, 'still one entry');
+  // A copy in another section: one entry still.
+  x.set(['a', 'zdf-hd', 'zdf-fhd'], 3);
+  x.lineup.channels[1].name = 'ZDF HD';
+  x.lineup.channels[2].name = 'ZDF FHD';
+  x.lineup.channels[2].sid = 't';
+  x.lineup.sections.push({ id: 't', name: 'T', kind: 'group' });
+  x.api.loadLineup(3);
+  assert.deepEqual(x.api.lineupItems().map(function (c) { return c.key; }), ['a', 'zdf-hd'], 'across sections too, where the first copy stands');
   console.log('  ✓ copies of a channel in other qualities are one entry, and one that fails gives way to the next');
 })();
 

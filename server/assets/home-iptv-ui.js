@@ -491,10 +491,11 @@
     function lineupItems() { return tvLineup && tvLineup.channels.length ? collapsedLineup() : tvItems().filter(playable); }
 
     /*
-     * Copies of one channel in one section, the same name told apart by the
-     * quality marks the provider put in it (HD, FHD, 4K, HEVC): one entry in
-     * the channel list, the guide, the numbers counted and channel up and
-     * down. The copy is the one chosen with Yellow (kept on the TV), else the
+     * Copies of one channel, the same name told apart by the quality marks
+     * the provider put in it (HD, FHD, 4K, HEVC), in any section: one entry
+     * in the channel list, the guide, the numbers counted and channel up and
+     * down, in each section and list a copy is in (inSection, inList), where
+     * the first copy stands. The copy is the one chosen with Yellow (kept on the TV), else the
      * best picture. One that will not play gives way to the next best for
      * VARIANT_SKIP_MS (variantFailed). indexIn finds a channel by any copy's
      * id, so the last channel, the recent ones and the owner's lists still
@@ -502,7 +503,7 @@
      */
     var VARIANT_KEY = 'gh-iptv-variant', VARIANT_SKIP_MS = 30 * 60000;
     var variantPick = {}, variantSkip = {}, variantVer = 0;
-    var variants = { from: null, ver: -1, out: [], byKey: {}, keyOf: {} };
+    var variants = { from: null, ver: -1, out: [], byKey: {}, keyOf: {}, sectionsOf: {} };
     try {
       var keptPick = JSON.parse(window.localStorage.getItem(VARIANT_KEY) || '{}');
       if (keptPick && typeof keptPick === 'object') variantPick = keptPick;
@@ -512,7 +513,7 @@
       return /[ ](4K|UHD|8K)[ ]/.test(tags) ? 4 : / FHD /.test(tags) ? 3 : / HD /.test(tags) ? 2 : / SD /.test(tags) ? 0 : 1;
     }
     function variantSkipped(id) { return !!variantSkip[id] && Date.now() - variantSkip[id] < VARIANT_SKIP_MS; }
-    function variantKeyOf(it) { return sectionOf(it) + '\u0001' + String(it.name || '').toLowerCase(); }
+    function variantKeyOf(it) { return String(it.name || '').toLowerCase(); }
     function chosenCopy(key, copies) {
       var best = null;
       copies.forEach(function (c) { if (c.id === variantPick[key] && !variantSkipped(c.id)) best = c; });
@@ -523,21 +524,30 @@
     function collapsedLineup() {
       var all = tvLineup.channels;
       if (variants.from === all && variants.ver === variantVer) return variants.out;
-      var byKey = {}, order = [], keyOf = {}, out = [];
+      var byKey = {}, order = [], keyOf = {}, out = [], sectionsOf = {};
       all.filter(playable).forEach(function (it) {
         var k = variantKeyOf(it);
-        if (!byKey[k]) { byKey[k] = []; order.push(k); }
+        if (!byKey[k]) { byKey[k] = []; order.push(k); sectionsOf[k] = []; }
         byKey[k].push(it);
         keyOf[it.id] = k;
+        if (sectionsOf[k].indexOf(sectionOf(it)) === -1) sectionsOf[k].push(sectionOf(it));
       });
       order.forEach(function (k) { out.push(byKey[k].length < 2 ? byKey[k][0] : chosenCopy(k, byKey[k])); });
-      variants = { from: all, ver: variantVer, out: out, byKey: byKey, keyOf: keyOf };
+      variants = { from: all, ver: variantVer, out: out, byKey: byKey, keyOf: keyOf, sectionsOf: sectionsOf };
       return out;
     }
     // The copies of a channel, the best picture first, where it has more than one.
     function copiesOf(it) {
       var k = it && variants.keyOf[it.id], copies = k ? variants.byKey[k] : null;
       return copies && copies.length > 1 ? copies.slice().sort(function (a, b) { return qualityRank(b) - qualityRank(a); }) : null;
+    }
+    // The sections any copy of a channel is in.
+    function sectionsOf(it) { var k = variants.keyOf[it.id]; return k && variants.sectionsOf[k] ? variants.sectionsOf[k] : [sectionOf(it)]; }
+    function inSection(items, key) { return items.filter(function (it) { return sectionsOf(it).indexOf(key) !== -1; }); }
+    // On Home's row: any copy.
+    function onHome(it) {
+      var copies = copiesOf(it);
+      return copies ? copies.some(function (c) { return !!c.fav; }) : !!it.fav;
     }
     function copyLabel(it) { return tagText(it.tags) || t('home.tv.copyPlain', 'Standard'); }
     // Yellow: this copy from now on.
@@ -1231,9 +1241,9 @@
      */
     function scopeItems() {
       var key = player.scope, cur = playerChannel(), list = null;
-      if (key === '*') list = player.items.filter(function (it) { return it.fav; });
+      if (key === '*') list = player.items.filter(onHome);
       else if (key === RADIO_TAB) list = player.items.filter(function (it) { return !!it.radio; });
-      else if (key) list = ownList(key) ? inList(ownList(key), player.items) : player.items.filter(function (it) { return sectionOf(it) === key; });
+      else if (key) list = ownList(key) ? inList(ownList(key), player.items) : inSection(player.items, key);
       if (!list || !cur || indexIn(list, cur.id) === -1) { player.scope = null; return player.items; }
       return list;
     }
@@ -1277,13 +1287,13 @@
     function listGroups() {
       // The owner's lists first, in their order, as in the guide's tabs.
       var out = ownListKeys().filter(function (k) { return inList(ownList(k), player.items).length; });
-      player.items.forEach(function (it) { if (out.indexOf(sectionOf(it)) === -1) out.push(sectionOf(it)); });
+      player.items.forEach(function (it) { sectionsOf(it).forEach(function (sec) { if (out.indexOf(sec) === -1) out.push(sec); }); });
       return out;
     }
     function groupItems() {
       var g = player.groups[player.group], own = ownList(g);
       if (own) return inList(own, player.items);
-      return player.items.filter(function (it) { return sectionOf(it) === g; });
+      return inSection(player.items, g);
     }
 
     function openList() {
@@ -1330,7 +1340,7 @@
       var from = Math.max(0, Math.min(player.gcol - LIST_MIDDLE, n - LIST_ROWS));
       player.groups.slice(from, from + LIST_ROWS).forEach(function (g, k) {
         var i = from + k, own = ownList(g);
-        var count = own ? inList(own, player.items).length : player.items.filter(function (it) { return sectionOf(it) === g; }).length;
+        var count = own ? inList(own, player.items).length : inSection(player.items, g).length;
         html += '<div class="cl pk' + (i === player.gcol ? ' focus' : '') + (i === player.group ? ' on' : '') + '" data-lg="' + i + '">' +
           '<div class="glyph">' + groupPicture(g, false) + '</div><div class="n">' + (i + 1) + '</div><div class="c"><div class="nm">' + esc(sectionName(g)) + '</div><div class="pg">' +
           esc(count === 1 ? t('home.tv.oneChannel', '1 channel') : t('home.tv.channels', '{n} channels', { n: count })) + '</div></div></div>';
@@ -2020,10 +2030,10 @@
     function guideTabList(key) {
       var all = guideAll(), own = ownList(key);
       if (key === '') return all;
-      if (key === '*') return all.filter(function (x) { return x.fav; });
+      if (key === '*') return all.filter(onHome);
       if (key === RADIO_TAB) return all.filter(function (x) { return !!x.radio; });
       if (own) return inList(own, all);
-      return all.filter(function (x) { return sectionOf(x) === key; });
+      return inSection(all, key);
     }
 
     /*
@@ -2034,13 +2044,15 @@
      */
     function guideGroupsOf(all) {
       var groups = [''];
-      if (tvLineup && all.some(function (it) { return it.fav; }) && all.some(function (it) { return !it.fav; })) groups.push('*');
+      if (tvLineup && all.some(onHome) && all.some(function (it) { return !onHome(it); })) groups.push('*');
       // The radio stations, where they are among TV channels.
       if (all.some(function (it) { return it.radio; }) && all.some(function (it) { return !it.radio; })) groups.push(RADIO_TAB);
       groups = groups.concat(ownListKeys());
       all.forEach(function (it) {
-        var key = sectionOf(it), sec = tvLineup && tvLineup.bySection[key];
-        if (groups.indexOf(key) === -1 && !(sec && sec.kind !== 'group' && !sec.name)) groups.push(key);
+        sectionsOf(it).forEach(function (key) {
+          var sec = tvLineup && tvLineup.bySection[key];
+          if (groups.indexOf(key) === -1 && !(sec && sec.kind !== 'group' && !sec.name)) groups.push(key);
+        });
       });
       // One group holding every channel is All again.
       if (groups.length === 2 && !ownList(groups[1]) && guideTabList(groups[1]).length === all.length) groups.pop();
