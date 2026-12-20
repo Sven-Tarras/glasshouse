@@ -512,7 +512,7 @@
     } catch (e) {}
     function qualityRank(it) {
       var tags = ' ' + (it.tags || []).join(' ').toUpperCase() + ' ';
-      return /[ ](4K|UHD|8K)[ ]/.test(tags) ? 4 : / FHD /.test(tags) ? 3 : / HD /.test(tags) ? 2 : / SD /.test(tags) ? 0 : 1;
+      return /[ ](4K|UHD|8K|2160P)[ ]/.test(tags) ? 4 : / (FHD|1080P) /.test(tags) ? 3 : / (HD|720P) /.test(tags) ? 2 : / SD /.test(tags) ? 0 : 1;
     }
     function variantSkipped(id) { return !!variantSkip[id] && Date.now() - variantSkip[id] < VARIANT_SKIP_MS; }
     function variantKeyOf(it) { return String(it.name || '').toLowerCase(); }

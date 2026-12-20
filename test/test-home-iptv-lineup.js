@@ -212,4 +212,14 @@ function home(keys) {
   console.log('  ✓ copies of a channel in other qualities are one entry, and one that fails gives way to the next');
 })();
 
+(function () {
+  // Marks in brackets are marks too: the three copies one channel.
+  var names = require('../server/assets/iptv-names.js');
+  var seen = ['DE: Sky Cinema Blockbuster HD', 'DE: Sky Cinema Blockbuster HD (HEVC)', 'DE: Sky Cinema Blockbuster HD (720p)'].map(names.tidyName);
+  assert.deepEqual(seen.map(function (n) { return n.name; }), ['Sky Cinema Blockbuster', 'Sky Cinema Blockbuster', 'Sky Cinema Blockbuster']);
+  assert.deepEqual(seen.map(function (n) { return names.tagText(n.tags); }), ['HD', 'HEVC HD', '720p HD']);
+  assert.strictEqual(names.tidyName('Pro7 (Austria)').name, 'Pro7 (Austria)', 'other words in brackets stay');
+  console.log('  ✓ quality marks in brackets are read as marks');
+})();
+
 console.log('ALL test-home-iptv-lineup.js assertions passed!\n');
