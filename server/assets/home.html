@@ -3642,6 +3642,9 @@ html[lang="vi"] #srcTitle,html[lang="vi"] #plMode,html[lang="vi"] #pvMode,html[l
   // What the tile in focus would preview: a connected input or a TV channel.
   // Devices on one input share its key, so moving between them keeps the picture.
   function previewTarget() {
+    // The channel Left in the player left playing in the guide, whatever the focus and Live preview.
+    var pin = (iptv.guide.open || iptv.guide.pinning) && iptv.guide.pin;
+    if (pin && !document.hidden) return { key: 'tv' + pin.id, row: 'iptv', item: pin, port: 0, tv: true };
     if (!layout || layout.livePreview !== true || document.hidden || opening) return null;
     if (document.documentElement.classList.contains('resting')) return null;
     if (iptv.guide.open) {
@@ -3718,7 +3721,8 @@ html[lang="vi"] #srcTitle,html[lang="vi"] #plMode,html[lang="vi"] #pvMode,html[l
   }
 
   // The preview is silent unless Preview sound is on. The player always has sound.
-  function previewMuted() { return !layout || layout.previewSound !== true; }
+  // The guide's channel left playing from the player keeps its sound.
+  function previewMuted() { return !((iptv.guide.open || iptv.guide.pinning) && iptv.guide.pin) && (!layout || layout.previewSound !== true); }
 
   // A preview already playing takes Preview sound switched on a dashboard.
   function applyPreviewSound() {

@@ -750,7 +750,8 @@
 
     // Back to Home, the tile in focus. With Live preview on, the picture
     // shrinks back to the preview and goes on playing there.
-    function closePlayer(toGuide) {
+    // forPin: Left, which leaves the picture playing, with its sound, in the guide's preview.
+    function closePlayer(toGuide, forPin) {
       if (!player.open) return;
       var it = playerChannel();
       var back = toGuide ? player.fromGuide : null;
@@ -778,10 +779,10 @@
       }
       // A paused picture is not left playing on the row.
       // Nor is a programme from the archive: the row's preview is the channel live.
-      var keep = !back && !player.catchup && h.layout().livePreview === true && tvStream.playing && !tvStream.paused && !document.hidden && it;
+      var keep = !back && !player.catchup && (forPin || h.layout().livePreview === true) && tvStream.playing && !tvStream.paused && !document.hidden && it;
       endCatchup();
       if (keep) {
-        tvStream.muted = previewMuted();
+        tvStream.muted = forPin ? false : previewMuted();
         $('pvVideo').muted = tvStream.muted;
         pv.className = 'on';
         tilePreview.target = { key: 'tv' + it.id, row: 'iptv', col: indexIn(items('iptv'), it.id), item: it, port: 0, tv: true };
@@ -796,9 +797,41 @@
         $('now').className = '';
       }
       stageClass();
+      if (forPin) return;
       render();
       renderNow();
       if (back) guideReturn(back, it);
+    }
+
+    /*
+     * Left: the guide, with the channel playing on in its preview. The archive,
+     * a paused picture and one not playing have the channel list instead.
+     */
+    function guideFromPlayer() {
+      var it = playerChannel();
+      navTick();
+      if (!it || player.catchup || !tvStream.playing || tvStream.paused || document.hidden || !guideAll().length) return openList();
+      var back = player.fromGuide;
+      guide.pin = it;
+      guide.pinning = true;
+      closePlayer(false, true);
+      guide.pinning = false;
+      if (!tilePreview.target) { guide.pin = null; return render(); }
+      openGuide(it.id, Date.now() - guide.loadedAt < GUIDE_KEEP_MS, it);
+      guide.pinBack = back;
+    }
+
+    // Back, or OK on the channel playing on in the preview: full screen again, from the preview's stream.
+    function guideToPinned() {
+      var it = guide.pin, back = guide.pinBack, scope = player.scope;
+      guide.pin = null;
+      guide.pinBack = null;
+      guide.open = false; stopLongTitles();
+      clearGuideDom();
+      stageClass();
+      var at = indexIn(lineupItems(), it.id);
+      openPlayer(at === -1 ? it : lineupItems()[at], null, scope);
+      player.fromGuide = back;
     }
 
     function showBand(stay) {
@@ -1310,7 +1343,7 @@
       if (k === KEY.down) return zapStep(-1);
       // In a recording, left and right go back and forward; OK opens the list.
       if ((k === KEY.left || k === KEY.right) && tsCanSeek()) return tsSeek(k === KEY.left ? TS_STEP_S : -TS_STEP_S);
-      if (k === KEY.left) { navTick(); return openList(); }
+      if (k === KEY.left) return guideFromPlayer();
     }
 
     /*
@@ -1824,8 +1857,16 @@
     // byDay[id][day]: a channel's programmes from one day file. days[id@day]:
     // 'loading', 'done', or the time a request failed, to try again a minute on.
     var GUIDE_CACHE_MS = 10 * 60000;
+    /*
+     * pin: the channel Left in the player left playing in the preview, which
+     * stays on it rather than following the focus (a provider allowing one
+     * stream would drop it for the channel in focus); pinBack: the player's
+     * way back to the guide before Left, put back with it; pinning: from the
+     * player closing to the guide opening, when Home's preview would let the
+     * stream go.
+     */
     var guide = { open: false, okDown: false, tabs: false, groups: [], group: 0, list: [], row: 0, top: 0, at: 0, start: 0, byDay: {}, days: {},
-      loadedAt: 0 };
+      loadedAt: 0, pin: null, pinBack: null, pinning: false };
 
     function guideAll() { return lineupItems(); }
     // A tab's channels: all of them, those on Home, one of the owner's lists, or a section.
@@ -1873,12 +1914,15 @@
       renderGuide();
     }
 
-    function openGuide(fromId, keepRead) {
+    // pin: the channel the player left playing in the preview (guideFromPlayer).
+    function openGuide(fromId, keepRead, pin) {
       var all = guideAll();
       if (!all.length) return;
       // Opened on no channel in particular: on the one last watched.
       if (!fromId && player.lastId) fromId = player.lastId;
-      stopPreview();
+      guide.pin = pin || null;
+      guide.pinBack = null;
+      if (!pin) stopPreview();
       guide.open = true;
       guide.tabs = false;
       guide.groups = guideGroupsOf(all);
@@ -2111,6 +2155,8 @@
       if (!guide.open) return;
       var it = guide.list[guide.row];
       guide.open = false; stopLongTitles();
+      guide.pin = null;
+      guide.pinBack = null;
       clearGuideDom();
       stopPreview();
       var ri = h.layout().rows.indexOf('iptv');
@@ -2448,7 +2494,7 @@
     }
 
     function guideKey(k) {
-      if (k === KEY.back) return closeGuide();
+      if (k === KEY.back) return guide.pin ? guideToPinned() : closeGuide();
       var placed = guidePlace(), start = guide.start;
       if (k === KEY.chUp || k === KEY.chDown) {
         if (!guide.list.length || onRecTab()) return;
@@ -2505,8 +2551,11 @@
       if (!it) return;
       var p = guideFocus(it), now = Date.now();
       if (p && p.start > now) return toggleReminder(it, p);
+      if (guide.pin && guide.pin.id === it.id && !(p && p.end <= now)) return guideToPinned();
       var archived = p && p.end <= now && inArchive(it, p);
       if (p && p.end <= now && !archived) return toast(p.title, t('home.tv.finished', 'That has finished'));
+      guide.pin = null;
+      guide.pinBack = null;
       var back = { group: guide.groups[guide.group], fromTop: guide.row - guide.top, start: guide.start, archive: archived ? p.start : 0 };
       guide.open = false; stopLongTitles();
       clearGuideDom();
