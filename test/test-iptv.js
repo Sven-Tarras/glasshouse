@@ -35,6 +35,8 @@ var hits = {};
 // Two transport stream packets: sync byte, then filler.
 var TS_BYTES = Buffer.concat([0, 1].map(function () { var b = Buffer.alloc ? Buffer.alloc(188, 0xff) : new Buffer(188); b.fill(0xff); b[0] = 0x47; return b; }));
 var goQuiet = false, goQuietRest = false;
+// Streams held open, as a live channel is: packets every 50 ms until the test ends the response.
+var holdOpen = false, held = [];
 // A provider's channel with two sound tracks, sent in place of TS_BYTES while set.
 var TOKEN_BODY = null;
 // "NEXT | HARBOUR - QUAY | Sat 05 Dec 12:10 UTC | XX: PPV 3": an event channel's name, its start in UTC.
@@ -156,6 +158,12 @@ var provider = http.createServer(function (req, res) {
     res.writeHead(200, { 'Content-Type': 'video/mp2t' });
     // A provider going quiet without closing: the first packet, then nothing.
     if (goQuiet) { goQuiet = false; return res.write(TS_BYTES.slice(0, 188)); }
+    if (holdOpen) {
+      held.push(res);
+      res.write(TS_BYTES);
+      var more = setInterval(function () { if (res.finished || !holdOpen) clearInterval(more); else res.write(TS_BYTES); }, 50);
+      return res.on('close', function () { clearInterval(more); });
+    }
     if (TOKEN_BODY) return res.end(TOKEN_BODY);
     return res.end(goQuietRest ? TS_BYTES.slice(188) : TS_BYTES);
   }
@@ -1091,6 +1099,98 @@ step('with Xtream channels starting as MPEG-TS, Yellow\'s HLS is the exception k
           });
         });
       });
+    });
+  });
+});
+
+step('a provider\'s channel opened twice shares one connection, and an account allowing one has one channel open', function (done) {
+  iptv.search(xc, 'harbour sport', '', function (found) {
+    var one = found.channels.filter(function (c) { return c.name === 'Harbour Sport 1'; })[0];
+    var two = found.channels.filter(function (c) { return c.name === 'Harbour Sport 2'; })[0];
+    iptv.setSelection({ action: 'add', channels: [{ pl: xc, key: two.key }] }, function () {
+      wait(function () { return idle() && iptv.streamUrl(xc, two.key); }, function () {
+        [one, two].forEach(function (c) { assert.equal(iptv.setOutput({ pl: xc, key: c.key, output: 'ts' }).ok, true); });
+        var relayServer = http.createServer(function (req, res) {
+          var q = urlLib.parse(req.url, true).query;
+          iptv.relay(String(q.pl || ''), String(q.key || ''), req, res);
+        });
+        // As the TV's player reads them: every packet passed on as it comes.
+        var path = function (c) { return '/api/iptv/relay?pl=' + encodeURIComponent(xc) + '&key=' + encodeURIComponent(c.key) + '&native=1'; };
+        // Opens a relay; cb once its first bytes came, ended(bytes) once it is over.
+        function open(c, cb, ended) {
+          var r = http.get({ host: '127.0.0.1', port: relayServer.address().port, path: path(c), agent: false }, function (res) {
+            var parts = [], first = true;
+            res.on('data', function (d) { parts.push(d); if (first) { first = false; cb(); } });
+            res.on('end', function () { if (ended) ended(Buffer.concat(parts)); });
+          });
+          return r;
+        }
+        holdOpen = true;
+        held = [];
+        var before = hits['/token/abc123.ts'] || 0;
+        relayServer.listen(0, '127.0.0.1', function () {
+          var firstGone = false, a, b;
+          a = open(one, function () {
+            b = open(one, function () {
+              assert.equal(hits['/token/abc123.ts'] - before, 1, 'the second relay of the channel joined the first one\'s connection');
+              b.abort();
+              wait(function () { return held.length === 1 && !held[0].finished; }, function () {
+                open(two, function () {
+                  wait(function () { return firstGone; }, function () {
+                    assert.equal(hits['/token/abc123.ts'] - before, 2, 'the other channel its own');
+                    assert.ok(held[0].finished || held[0].socket === null || held[0].socket.destroyed, 'the first channel\'s connection closed');
+                    holdOpen = false;
+                    held.forEach(function (r) { r.end(); });
+                    held = [];
+                    relayServer.close();
+                    done();
+                  });
+                });
+              });
+            });
+          }, function () { firstGone = true; });
+        });
+      });
+    });
+  });
+});
+
+step('a relay holding a shared stream back while another reads is closed in time', function (done) {
+  iptv.stop();
+  iptv.init({ stateDir: stateDir, clients: function () { return [CURL]; }, version: 'test', relayRetryMs: [], shareStuckMs: 40, catchupMs: 600000, onChange: function () { changes++; } });
+  iptv.start();
+  var EventEmitter = require('events').EventEmitter;
+  var up = new EventEmitter(), asked = 0, aborted = false;
+  up.statusCode = 200;
+  up.headers = {};
+  up.socket = { setTimeout: function () {} };
+  up.paused = false;
+  up.pause = function () { up.paused = true; };
+  up.resume = function () { up.paused = false; };
+  var lib = { request: function (options, cb) {
+    asked++;
+    var r = new EventEmitter();
+    r.end = function () { process.nextTick(function () { cb(up); }); };
+    r.abort = function () { aborted = true; };
+    return r;
+  } };
+  var views = [], stuck = [];
+  ['playing', 'idle'].forEach(function (name) {
+    var r = iptv._sharedRequest('test:x1', lib, function () { stuck.push(name); r.abort(); }, {}, function (view) { views.push(view); });
+    r.end();
+  });
+  wait(function () { return views.length === 2; }, function () {
+    assert.equal(asked, 1, 'one request for both');
+    views[1].pause();
+    assert.ok(up.paused, 'held back while one waits');
+    wait(function () { return stuck.length; }, function () {
+      assert.deepEqual(stuck, ['idle'], 'the one holding it back is closed, not the one reading');
+      assert.ok(!up.paused, 'the stream flows again for the other');
+      assert.ok(!aborted, 'and stays open');
+      iptv.stop();
+      iptv.init({ stateDir: stateDir, clients: function () { return [CURL]; }, version: 'test', relayRetryMs: [], catchupMs: 600000, onChange: function () { changes++; } });
+      iptv.start();
+      wait(idle, done);
     });
   });
 });
