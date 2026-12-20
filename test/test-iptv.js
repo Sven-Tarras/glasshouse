@@ -1052,6 +1052,31 @@ step('with the TV\'s player chosen, a provider\'s MPEG-TS channel goes to it and
   });
 });
 
+step('with Xtream channels starting as MPEG-TS, Yellow\'s HLS is the exception kept', function (done) {
+  iptv.search(xc, 'harbour sport 1', '', function (s) {
+    var c = s.channels[0];
+    assert.equal(iptv.setOutput({ pl: xc, key: c.key, output: 'hls' }).ok, true);
+    assert.deepEqual(iptv.setTsFirst({ on: true }), { ok: true, on: true });
+    assert.strictEqual(iptv.status().tsFirst, true);
+    iptv.playUrl(xc, c.key, false, function (ts) {
+      assert.ok(/\.ts$/.test(ts.url), 'it starts as MPEG-TS');
+      assert.equal(iptv.setOutput({ pl: xc, key: c.key, output: 'hls' }).ok, true);
+      iptv.playUrl(xc, c.key, false, function (hls) {
+        assert.ok(/\.m3u8$/.test(hls.url), 'switched with Yellow, it plays as HLS');
+        assert.equal(iptv.setOutput({ pl: xc, key: c.key, output: 'ts' }).ok, true);
+        iptv.playUrl(xc, c.key, false, function (back) {
+          assert.ok(/\.ts$/.test(back.url), 'and back');
+          assert.deepEqual(iptv.setTsFirst({ on: false }), { ok: true, on: false });
+          iptv.playUrl(xc, c.key, false, function (off) {
+            assert.ok(/\.m3u8$/.test(off.url), 'off: HLS as before');
+            done();
+          });
+        });
+      });
+    });
+  });
+});
+
 step('a provider\'s stream that goes quiet is asked for again in the same response', function (done) {
   iptv.stop();
   iptv.init({ stateDir: stateDir, clients: function () { return [CURL]; }, version: 'test', relayRetryMs: [0], relayStallMs: 30, catchupMs: 600000, onChange: function () { changes++; } });

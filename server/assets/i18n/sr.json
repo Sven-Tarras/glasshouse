@@ -6773,6 +6773,8 @@
     "text": "Pronađena USB memorija, slobodno: {gb} GB.",
     "from": "USB stick found, {gb} GB free."
   },
+ "home.tv.tsFirstTitle": {"text": "Покрећи Xtream канале као MPEG-TS", "from": "Start Xtream channels as MPEG-TS"},
+ "home.tv.tsFirstDesc": {"text": "Где провајдер нуди оба, сваки канал почиње као MPEG-TS уместо HLS. Жуто дугме и даље пребацује канал, а телевизор то памти.", "from": "Where the provider offers both, every channel starts as MPEG-TS rather than HLS. Yellow still switches a channel, and the TV remembers it."},
  "home.tv.tvPlayerTitle": {"text": "Пуштај MPEG-TS у плејеру телевизора", "from": "Play MPEG-TS in the TV’s player"},
  "home.tv.tvPlayerDesc": {"text": "Сопствени плејер телевизора пушта сваки формат звука, укључујући Dolby, и приказује све звучне записе канала. Плејер Glasshouse-а, који се користи када је ово искључено, одржава канал током кратких прекида код провајдера, али Dolby пушта мање поуздано.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
   "home.tv.pauseTitle": {

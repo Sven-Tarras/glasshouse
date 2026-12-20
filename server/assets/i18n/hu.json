@@ -3489,6 +3489,8 @@
  "home.tv.paused": {"text": "Szüneteltetve", "from": "Paused"},
  "home.tv.pausedLeft": {"text": "Szüneteltetve, még {time}", "from": "Paused, {time} left"},
  "home.tv.behind": {"text": "{time} késésben az élő adáshoz képest. A Vissza gomb az élő adáshoz visz.", "from": "{time} behind live. Back goes to live."},
+ "home.tv.tsFirstTitle": {"text": "Xtream-csatornák indítása MPEG-TS-ként", "from": "Start Xtream channels as MPEG-TS"},
+ "home.tv.tsFirstDesc": {"text": "Ahol a szolgáltató mindkettőt kínálja, minden csatorna MPEG-TS-ként indul HLS helyett. A sárga gomb továbbra is átvált egy csatornát, és a tévé megjegyzi.", "from": "Where the provider offers both, every channel starts as MPEG-TS rather than HLS. Yellow still switches a channel, and the TV remembers it."},
  "home.tv.tvPlayerTitle": {"text": "MPEG-TS lejátszása a tévé lejátszójában", "from": "Play MPEG-TS in the TV’s player"},
  "home.tv.tvPlayerDesc": {"text": "A tévé saját lejátszója minden hangformátumot lejátszik, a Dolbyt is, és a csatorna összes hangsávját felkínálja. A Glasshouse lejátszója, amely kikapcsolt állapotban fut, átvészeli a szolgáltató rövid kimaradásait, de a Dolbyt kevésbé megbízhatóan játssza le.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "home.tv.pauseTitle": {"text": "Élő IPTV szüneteltetése", "from": "Pause live IPTV"},

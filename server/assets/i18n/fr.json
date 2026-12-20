@@ -3489,6 +3489,8 @@
  "home.tv.paused": {"text": "En pause", "from": "Paused"},
  "home.tv.pausedLeft": {"text": "En pause, encore {time}", "from": "Paused, {time} left"},
  "home.tv.behind": {"text": "{time} de retard sur le direct. Retour revient au direct.", "from": "{time} behind live. Back goes to live."},
+ "home.tv.tsFirstTitle": {"text": "Démarrer les chaînes Xtream en MPEG-TS", "from": "Start Xtream channels as MPEG-TS"},
+ "home.tv.tsFirstDesc": {"text": "Quand le fournisseur propose les deux, chaque chaîne démarre en MPEG-TS plutôt qu’en HLS. Le bouton jaune change toujours une chaîne, et le téléviseur s’en souvient.", "from": "Where the provider offers both, every channel starts as MPEG-TS rather than HLS. Yellow still switches a channel, and the TV remembers it."},
  "home.tv.tvPlayerTitle": {"text": "Lire le MPEG-TS dans le lecteur du téléviseur", "from": "Play MPEG-TS in the TV’s player"},
  "home.tv.tvPlayerDesc": {"text": "Le lecteur du téléviseur lit tous les formats audio, Dolby compris, et propose toutes les pistes audio d’une chaîne. Le lecteur de Glasshouse, utilisé quand ce réglage est désactivé, maintient la chaîne pendant les courtes coupures du fournisseur, mais lit le Dolby de façon moins fiable.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "home.tv.pauseTitle": {"text": "Mettre en pause l’IPTV en direct", "from": "Pause live IPTV"},

@@ -1,4 +1,6 @@
 {
+ "home.tv.tsFirstTitle": {"text": "Xtream-Sender als MPEG-TS starten", "from": "Start Xtream channels as MPEG-TS"},
+ "home.tv.tsFirstDesc": {"text": "Wo der Anbieter beides anbietet, startet jeder Sender als MPEG-TS statt als HLS. Gelb schaltet einen Sender weiterhin um, und der Fernseher merkt es sich.", "from": "Where the provider offers both, every channel starts as MPEG-TS rather than HLS. Yellow still switches a channel, and the TV remembers it."},
  "home.tv.tvPlayerTitle": {"text": "MPEG-TS im Player des Fernsehers abspielen", "from": "Play MPEG-TS in the TV’s player"},
  "home.tv.tvPlayerDesc": {"text": "Der eigene Player des Fernsehers spielt jedes Tonformat, auch Dolby, und listet alle Tonspuren eines Senders. Der Player von Glasshouse, der verwendet wird, wenn dies aus ist, hält einen Sender über kurze Aussetzer des Anbieters hinweg am Laufen, spielt Dolby aber weniger zuverlässig.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "home.tvm.rowEmptyLine": {"from": "The star beside a channel puts it on Glasshouse Home’s IPTV row.", "text": "Der Stern neben einem Sender setzt ihn in die IPTV-Reihe von Glasshouse Home."},
