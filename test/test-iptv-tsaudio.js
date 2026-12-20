@@ -191,6 +191,15 @@ r = run(null, real);
 assert.equal(r.out.toString('hex'), real.toString('hex'));
 assert.equal(r.seen.length, 0, 'no PMT taken from a PAT of several programs without the channel\'s number');
 
+// -1, as for a provider's stream: the first program a PAT of several lists.
+var firstPat = section(0, [0x00, 0, 0, 0, 1, 0xc1, 0, 0,
+  PROGRAM >> 8, PROGRAM & 0xff, 0xe0 | (PMT >> 8), PMT & 0xff,
+  0x3d, 0xcd, 0xe0 | (OTHER_PMT >> 8), OTHER_PMT & 0xff]);
+var firstAudio = new tsaudio.TsAudio({}, -1), firstSeen = [];
+firstAudio.onTracks = function (tracks) { firstSeen.push(tracks.length); };
+firstAudio.feed(Buffer.concat([firstPat].concat(packetsOf(PMT, bigPmt, 5))));
+assert.deepEqual(firstSeen, [2], 'the tracks read from the first program\'s PMT');
+
 function gathered(buf) {
   var parts = [];
   for (var i = 0; i + 188 <= buf.length; i += 188) {

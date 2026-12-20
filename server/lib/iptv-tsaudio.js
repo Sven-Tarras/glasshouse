@@ -64,7 +64,7 @@ function crc32(buf, from, to) {
  * that language (a description for the visually impaired only when nothing
  * else has it). Either missing from the stream, it passes as it came.
  * program: the channel's program number (its service ID); without one, a PAT
- * with a single program names the PMT.
+ * with a single program names the PMT; -1, the first program a PAT lists.
  */
 function TsAudio(want, program) {
   this.want = want || {};
@@ -137,8 +137,9 @@ TsAudio.prototype.readPat = function (p, at) {
     if (number === 0) continue;
     count++;
     var pmt = ((p[k + 2] & 0x1f) << 8) | p[k + 3];
-    if (number === this.program || (!this.program && found < 0)) found = pmt;
+    if (number === this.program || (this.program <= 0 && found < 0)) found = pmt;
   }
+  // program -1: the first listed, as a provider's stream can list more than its channel's.
   if (found < 0 || (!this.program && count !== 1)) return;
   if (found !== this.pmtPid) {
     this.pmtPid = found;

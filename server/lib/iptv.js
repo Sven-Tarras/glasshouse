@@ -2384,12 +2384,13 @@ var subtitleReaders = {};
 var relayRuns = 0;
 function relayTracks(at, sound) {
   // run: this relay's own, as its cues are counted from 1 again.
-  var reader = { tele: null, base: -1, latest: -1, run: ++relayRuns };
+  var reader = { tele: null, base: -1, latest: -1, run: ++relayRuns, tracks: null };
   (subtitleReaders[at] = subtitleReaders[at] || []).push(reader);
   sound.onTracks = function (tracks, chosen, subs) {
-    soundTracks[at] = { run: reader.run, audio: tracks, chosen: chosen, text: subs.map(function (x) {
+    reader.tracks = { run: reader.run, audio: tracks, chosen: chosen, text: subs.map(function (x) {
       return { page: String(x.magazine) + (x.page < 16 ? '0' : '') + x.page.toString(16).toUpperCase(), lang: x.lang, hoh: x.hoh };
     }) };
+    soundTracks[at] = reader.tracks;
     if (subs.length && !reader.tele) reader.tele = new Teletext(subs);
   };
   sound.onPacket = function (p, pid) {
@@ -2408,7 +2409,15 @@ function releaseTracks(at, reader) {
   var open = subtitleReaders[at], n = open ? open.indexOf(reader) : -1;
   if (n !== -1) open.splice(n, 1);
   if (open && !open.length) delete subtitleReaders[at];
-  if (soundTracks[at] && soundTracks[at].run === reader.run) delete soundTracks[at];
+  /*
+   * Its tracks, unless another relay of the channel read them since; else the
+   * newest still open that read them: the TV's player opens a channel more
+   * than once (three at a time seen on a C4) and closes one that read them.
+   */
+  if (soundTracks[at] && soundTracks[at].run === reader.run) {
+    delete soundTracks[at];
+    for (var i = open ? open.length - 1 : -1; i >= 0; i--) if (open[i].tracks) { soundTracks[at] = open[i].tracks; break; }
+  }
 }
 
 // A packet's PES PTS, where it starts one with a PTS; else -1.
@@ -2606,8 +2615,8 @@ function relayStream(id, key, req, res, as, pick) {
   // A tuner's channel: its sound tracks read, and the one chosen kept (lib/iptv-tsaudio).
   // The encoder's stream has a program of its own (1), not the channel's.
   // A provider's MPEG-TS channel for Home's own player too, which plays one sound track:
-  // the one chosen is all it is sent. A provider's stream carries one program.
-  var sound = tuner ? new TsAudio(pick, p.kind === 'hdhomerun' || s.output === 'transcode' ? 0 : enigma2Program(s.url)) : login ? null : new TsAudio(pick, 0);
+  // the one chosen is all it is sent. A provider's stream's first program is its channel.
+  var sound = tuner ? new TsAudio(pick, p.kind === 'hdhomerun' || s.output === 'transcode' ? 0 : enigma2Program(s.url)) : login ? null : new TsAudio(pick, -1);
   var reader = sound ? relayTracks(id + ':' + key, sound) : null;
   // A radio station goes out with a black picture, which the TV's player takes where it refuses one with no video.
   var radio = tuner && s.radio ? new RadioMux(sound) : null;
