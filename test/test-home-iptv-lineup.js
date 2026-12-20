@@ -213,6 +213,17 @@ function home(keys) {
 })();
 
 (function () {
+  var x = home(['a']);
+  var spelt = ['Crime+Investigation HD', 'Crime & Investigation (Sat)', 'Nick Jr.', 'Nick. Jr. HD', 'ANIXE HD Serie HD', 'Anixe Serie HD',
+    'Motorvision TV (Sat)', 'Motorvision+ TV HD', 'RTL', 'RTL+', 'Sport1', 'Sport1+'];
+  x.set(spelt.map(function (n, i) { return 'c' + i; }), 2);
+  spelt.forEach(function (n, i) { x.lineup.channels[i].name = n; });
+  x.api.loadLineup(2);
+  assert.strictEqual(x.api.lineupItems().length, 8, 'four channels spelt two ways are one entry each, RTL+ and Sport1+ stay apart');
+  console.log('  ✓ a channel spelt two ways by the provider is one entry');
+})();
+
+(function () {
   // Marks in brackets are marks too: the three copies one channel.
   var names = require('../server/assets/iptv-names.js');
   var seen = ['DE: Sky Cinema Blockbuster HD', 'DE: Sky Cinema Blockbuster HD (HEVC)', 'DE: Sky Cinema Blockbuster HD (720p)'].map(names.tidyName);

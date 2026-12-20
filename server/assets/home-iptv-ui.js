@@ -517,8 +517,16 @@
       return / (MOBIL|LOWBIT) /.test(tags) ? rank - 1.5 : rank;
     }
     function variantSkipped(id) { return !!variantSkip[id] && Date.now() - variantSkip[id] < VARIANT_SKIP_MS; }
-    // "Crime+Investigation" and "Crime & Investigation" are one name.
-    function variantKeyOf(it) { return String(it.name || '').toLowerCase().replace(/\s*(\+|&|\band\b|\bund\b)\s*/g, '&'); }
+    // One name however a provider spells it: "Crime+Investigation" and "Crime & Investigation", "Nick. Jr." and
+    // "Nick Jr.", "ANIXE HD Serie" and "Anixe Serie", "Motorvision+ TV" and "Motorvision TV". Only a plus before
+    // "TV" is dropped: "RTL+" and "RTL", "Sport1+" and "Sport1" are different channels.
+    function variantKeyOf(it) {
+      return String(it.name || '').toLowerCase()
+        .replace(/(\S)\+(?=\s+tv\b)/g, '$1')
+        .replace(/\s*(\+|&|\band\b|\bund\b)\s*/g, '&')
+        .replace(/(^|[^a-z0-9\u00e0-\u00ff])(hd|fhd|uhd|sd|4k)(?=$|[^a-z0-9\u00e0-\u00ff])/g, '$1')
+        .replace(/[^a-z0-9\u00e0-\u00ff&]+/g, '');
+    }
     function chosenCopy(key, copies) {
       var best = null;
       copies.forEach(function (c) { if (c.id === variantPick[key] && !variantSkipped(c.id)) best = c; });
