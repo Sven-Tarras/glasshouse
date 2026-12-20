@@ -523,14 +523,14 @@
     // One name however a provider spells it: "Crime+Investigation" and "Crime & Investigation", "Nick. Jr." and
     // "Nick Jr.", "ANIXE HD Serie" and "Anixe Serie", "Motorvision+ TV" and "Motorvision TV", "Warner TV Serien"
     // and "Warner TV Serie". Only a plus before "TV" is dropped: "RTL+" and "RTL", "Sport1+" and "Sport1" are
-    // different channels.
+    // different channels, and so are "Sky Sport UHD #2" and "Sky Sport 2".
     function variantKeyOf(it) {
       return String(it.name || '').toLowerCase()
         .replace(/(\S)\+(?=\s+tv\b)/g, '$1')
         .replace(/\bserien\b/g, 'serie')
         .replace(/\s*(\+|&|\band\b|\bund\b)\s*/g, '&')
         .replace(/(^|[^a-z0-9\u00e0-\u00ff])(hd|fhd|uhd|sd|4k)(?=$|[^a-z0-9\u00e0-\u00ff])/g, '$1')
-        .replace(/[^a-z0-9\u00e0-\u00ff&]+/g, '');
+        .replace(/[^a-z0-9\u00e0-\u00ff&#]+/g, '');
     }
     function chosenCopy(key, copies) {
       var best = null;

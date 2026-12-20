@@ -216,11 +216,11 @@ function home(keys) {
   var x = home(['a']);
   var spelt = ['Crime+Investigation HD', 'Crime & Investigation (Sat)', 'Nick Jr.', 'Nick. Jr. HD', 'ANIXE HD Serie HD', 'Anixe Serie HD',
     'Motorvision TV (Sat)', 'Motorvision+ TV HD', 'RTL', 'RTL+', 'Sport1', 'Sport1+', 'Warner TV Serie HD', 'Warner TV Serien',
-    'ZDF Neo HD', 'ZDFneo HD', 'RTL up HD', 'RTLup HD (Web 1080p)', 'Sky Sport 1', 'Sky Sport 10'];
+    'ZDF Neo HD', 'ZDFneo HD', 'RTL up HD', 'RTLup HD (Web 1080p)', 'Sky Sport 1', 'Sky Sport 10', 'Sky Sport UHD #1'];
   x.set(spelt.map(function (n, i) { return 'c' + i; }), 2);
   spelt.forEach(function (n, i) { x.lineup.channels[i].name = n; });
   x.api.loadLineup(2);
-  assert.strictEqual(x.api.lineupItems().length, 13, 'seven channels spelt two ways are one entry each, RTL+, Sport1+ and Sky Sport 10 stay apart');
+  assert.strictEqual(x.api.lineupItems().length, 14, 'seven channels spelt two ways are one entry each, RTL+, Sport1+, Sky Sport 10 and UHD #1 stay apart');
   console.log('  ✓ a channel spelt two ways by the provider is one entry');
 })();
 
