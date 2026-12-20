@@ -824,13 +824,16 @@
     // Back, or OK on the channel playing on in the preview: full screen again, from the preview's stream.
     function guideToPinned() {
       var it = guide.pin, back = guide.pinBack, scope = player.scope;
-      guide.pin = null;
       guide.pinBack = null;
+      // Kept pinned until the player has the stream: Home's preview would let it go once the guide closes.
+      guide.pinning = true;
       guide.open = false; stopLongTitles();
       clearGuideDom();
       stageClass();
       var at = indexIn(lineupItems(), it.id);
       openPlayer(at === -1 ? it : lineupItems()[at], null, scope);
+      guide.pinning = false;
+      guide.pin = null;
       player.fromGuide = back;
     }
 
