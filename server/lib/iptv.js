@@ -1188,7 +1188,7 @@ function lineupDoc() {
 function rowStatus() {
   var lu = getLineup();
   var out = { count: lu.favourites.length, lineup: lu.channels.length, lineupRevision: lineupRevision, playlists: config.playlists.length,
-    label: null, state: null, since: null, timeshift: config.timeshift === true };
+    label: null, state: null, since: null, timeshift: config.timeshift === true, tsFirst: config.tsFirst === true };
   var used = {};
   lu.channels.forEach(function (c) { used[c.pl] = true; });
   var ids = Object.keys(used);
