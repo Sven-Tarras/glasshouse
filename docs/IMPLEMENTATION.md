@@ -193,6 +193,14 @@ its own, `lib/iptv-worker.js` with its readers in `lib/iptv-parse.js`:
   closed. Where the Xtream login names `max_connections`, a relay for a
   channel beyond that many closes the oldest other channel's relays before
   it connects. Recordings and paused live TV keep connections of their own.
+- **A provider's notice clip**: a provider seen sending a short clip with
+  a notice on it, repeated, while a channel is down. A looping clip sends
+  the same frames again byte for byte, where a broadcast's frames all
+  differ: `StreamInfo` knows each video PES of two packets or more by its
+  size and a sample from its second packet, and calls the stream looping
+  when 90% of its last 250 were seen before among its last 1500. Home's
+  player asks the relay every 5 s while it plays and treats a loop as a
+  copy that will not play.
 - **Stream events go to the log**: Home posts each start, stall, error,
   skipped hole, reconnect, recovery and give-up to `/api/iptv/event`, which
   writes one `iptv: stream` line each (at most 120 an hour) with the

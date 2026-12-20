@@ -370,6 +370,8 @@
  "home.tv.copySub": {"from": "Picture quality", "text": "Bildqualität"},
  "home.tv.copyOn": {"from": "Playing now", "text": "Läuft gerade"},
  "home.tv.copyNext": {"from": "Not playing in {from}: trying {to}", "text": "{from} spielt nicht: versuche {to}"},
+ "home.tv.clipNext": {"from": "The provider shows a notice in {from}: trying {to}", "text": "Der Anbieter zeigt in {from} einen Hinweis: versuche {to}"},
+ "home.tv.clip": {"from": "The provider shows a notice instead of {name}", "text": "Der Anbieter zeigt statt {name} einen Hinweis"},
  "home.tv.mbps": {"from": "{n} Mbit/s", "text": "{n} Mbit/s"},
  "home.tv.menuRecentDesc": {"from": "The channels watched last", "text": "Die zuletzt gesehenen Sender"},
  "home.tv.menuSoundDesc": {"from": "The language or sound track to hear", "text": "Sprache oder Tonspur wählen"},

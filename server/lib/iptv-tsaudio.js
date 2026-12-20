@@ -485,8 +485,28 @@ var FRAME_DELTAS = 16;
 var ACMOD_CHANNELS = [2, 1, 2, 3, 3, 4, 4, 5];
 // By AAC's channel configuration: none, mono, stereo, 3.0, 4.0, 5.0, 5.1, 7.1.
 var AAC_LAYOUTS = ['', '1.0', '2.0', '3.0', '4.0', '5.0', '5.1', '7.1'];
+/*
+ * A provider that loses a channel can send a short clip with a notice on it,
+ * repeated for as long as the channel is gone. A looping clip sends the same
+ * frames again, byte for byte, where a broadcast's frames all differ: each
+ * video PES is known by its size and a sample from deep in its picture data
+ * (its second packet, past the slice headers that repeat), and a stream whose
+ * frames of the last LOOP_JUDGED were nearly all seen before, within the last
+ * LOOP_KEPT, is looping. Frames of one packet (a still scene's skipped
+ * frames, identical in any broadcast) are not counted.
+ */
+var LOOP_KEPT = 1500;
+var LOOP_JUDGED = 250;
+var LOOP_SHARE = 0.9;
+var LOOP_SAMPLE = 32;
 function StreamInfo(sound) {
   this.sound = sound;
+  this.pes = null;
+  this.seenCount = {};
+  this.kept = [];
+  this.repeats = [];
+  this.repeated = 0;
+  this.loop = false;
   this.bytes = 0;
   this.count = 0;
   this.windowFrom = 0;
@@ -508,8 +528,12 @@ StreamInfo.prototype.packet = function (p, pid) {
       this.bytes = 0;
     }
   }
+  if (pid === this.sound.videoPid) {
+    this.framePacket(p);
+    if (p[1] & 0x40) this.videoStamp(p);
+    return;
+  }
   if (!(p[1] & 0x40)) return;
-  if (pid === this.sound.videoPid) return this.videoStamp(p);
   if (this.layouts[pid] === undefined && this.isSound(pid)) this.readLayout(p, pid);
 };
 
@@ -534,6 +558,40 @@ StreamInfo.prototype.videoStamp = function (p) {
     }
   }
   this.lastStamp = stamp;
+};
+
+// A video packet towards the frame it is part of: its size, and the sample from its second packet.
+StreamInfo.prototype.framePacket = function (p) {
+  var at = payloadAt(p);
+  if (at < 0) return;
+  if (p[1] & 0x40) {
+    if (this.pes) this.frameDone(this.pes);
+    this.pes = { size: 0, packets: 0, sample: 0 };
+  }
+  var pes = this.pes;
+  if (!pes) return;
+  pes.size += PACKET - at;
+  if (++pes.packets === 2) {
+    var from = Math.max(at, PACKET - LOOP_SAMPLE), sample = 0;
+    for (var i = from; i < PACKET; i++) sample = ((sample * 31) + p[i]) % 2147483647;
+    pes.sample = sample;
+  }
+};
+
+StreamInfo.prototype.frameDone = function (pes) {
+  if (pes.packets < 2) return;
+  var sig = pes.size + ':' + pes.sample;
+  var seen = this.seenCount[sig] > 0 ? 1 : 0;
+  this.seenCount[sig] = (this.seenCount[sig] || 0) + 1;
+  this.kept.push(sig);
+  if (this.kept.length > LOOP_KEPT) {
+    var gone = this.kept.shift();
+    if (--this.seenCount[gone] <= 0) delete this.seenCount[gone];
+  }
+  this.repeats.push(seen);
+  this.repeated += seen;
+  if (this.repeats.length > LOOP_JUDGED) this.repeated -= this.repeats.shift();
+  this.loop = this.repeats.length >= LOOP_JUDGED && this.repeated >= LOOP_JUDGED * LOOP_SHARE;
 };
 
 // The channels of the sound frame that starts this PES packet's payload, where it is one this knows.
@@ -573,7 +631,7 @@ StreamInfo.prototype.summary = function () {
     var sorted = this.deltas.slice().sort(function (a, b) { return a - b; });
     fps = Math.round(9000000 / sorted[sorted.length >> 1]) / 100;
   }
-  return { video: this.sound.videoCodec || '', fps: fps, kbps: this.kbps, layouts: this.layouts };
+  return { video: this.sound.videoCodec || '', fps: fps, kbps: this.kbps, layouts: this.layouts, loop: this.loop };
 };
 
 // Seven null packets (PID 0x1fff), a datagram's worth, which a player drops.

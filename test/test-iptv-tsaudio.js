@@ -333,4 +333,27 @@ ac3Ts.onPacket = function (p, pid) { ac3.packet(p, pid); };
 ac3Ts.feed(Buffer.concat([PAT, infoPmt, soundFrame(ORG, 0, [0x0b, 0x77, 0, 0, 0x1c, 0x40, 0xe1, 0x00])]));
 assert.equal(ac3.summary().layouts[ORG], '5.1', 'AC-3 3/2 with the LFE');
 
+// A provider's notice clip, repeated: the same frames again, which a broadcast never sends.
+function loopWatch(frameOf, frames) {
+  var ts = new tsaudio.TsAudio(null), watch = new tsaudio.StreamInfo(ts);
+  ts.onPacket = function (p, pid) { watch.packet(p, pid); };
+  ts.feed(Buffer.concat([PAT, infoPmt]));
+  for (var n = 0; n < frames; n++) {
+    var parts = [videoPes(n & 15, 900000 + n * 3600, 900000 + n * 3600)], body = frameOf(n);
+    for (var k = 0; k < body.length; k++) {
+      var b = blank();
+      header(b, VIDEO, false, (n + k + 1) & 15);
+      // Picture data: the same where the frame is the same.
+      b.writeUInt32BE(body[k], 184);
+      parts.push(b);
+    }
+    ts.feed(Buffer.concat(parts));
+  }
+  return watch.summary().loop;
+}
+assert.strictEqual(loopWatch(function (n) { return [n * 2 + 1, n * 2 + 2]; }, 600), false, 'a broadcast, every frame new');
+assert.strictEqual(loopWatch(function (n) { return [(n % 75) + 1, 7]; }, 600), true, 'a clip of 75 frames, three seconds, played again and again');
+assert.strictEqual(loopWatch(function () { return []; }, 600), false, 'a still scene\'s frames of a packet each are not a loop');
+assert.strictEqual(loopWatch(function (n) { return [(n % 75) + 1, 7]; }, 200), false, 'not judged before enough frames');
+
 console.log('ALL test-iptv-tsaudio.js assertions passed!\n');

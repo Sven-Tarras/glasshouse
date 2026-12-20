@@ -579,8 +579,8 @@
       player.items = lineupItems();
       zapTo(Math.max(0, indexIn(player.items, it.id)), true);
     }
-    // A copy that would not play: the next best, while there is one not tried.
-    function variantFailed(it) {
+    // A copy that would not play, or plays the provider's notice clip: the next best, while there is one not tried.
+    function variantFailed(it, clip) {
       var copies = copiesOf(it);
       if (!copies) return false;
       variantSkip[it.id] = Date.now();
@@ -594,7 +594,9 @@
       player.items = lineupItems();
       var at = indexIn(player.items, it.id);
       if (at === -1) return false;
-      toast(it.name, t('home.tv.copyNext', 'Not playing in {from}: trying {to}', { from: copyLabel(it), to: copyLabel(player.items[at]) }));
+      var names = { from: copyLabel(it), to: copyLabel(player.items[at]) };
+      toast(it.name, clip ? t('home.tv.clipNext', 'The provider shows a notice in {from}: trying {to}', names) :
+        t('home.tv.copyNext', 'Not playing in {from}: trying {to}', names));
       zapTo(at, true);
       return true;
     }
@@ -866,12 +868,38 @@
       img.src = src;
     }
 
+    /*
+     * A provider that loses a channel may send a short clip with a notice on
+     * it, again and again, which plays like the channel. The relay tells a
+     * looping stream (lib/iptv-tsaudio StreamInfo): asked while the player
+     * plays one it reads.
+     */
+    var CLIP_CHECK_MS = 5000, clipTimer = null;
+    function watchForClip() {
+      clearInterval(clipTimer);
+      clipTimer = setInterval(function () {
+        var it = tvStream.item;
+        if (!player.open || player.catchup || !it) { clearInterval(clipTimer); clipTimer = null; return; }
+        var r = readRelayInfo();
+        if (r && r.info && r.info.loop && relayInfo.item === it) clipFound(it);
+      }, CLIP_CHECK_MS);
+    }
+    function clipFound(it) {
+      clearInterval(clipTimer);
+      clipTimer = null;
+      stopTvStream();
+      if (variantFailed(it, true)) return;
+      player.failed = true;
+      renderPmsg(t('home.tv.clip', 'The provider shows a notice instead of {name}', { name: it.name }), t('home.tv.tryAgainPlain', 'OK tries again.'));
+      showBand(true);
+    }
+
     function playerState(s, why) {
       if (!player.open) return;
       radioArt();
       if (player.catchup) return catchupState(s);
       if (s !== 'format') endAskLive();
-      if (s === 'playing') { player.failed = false; renderPmsg(); renderBand(); }
+      if (s === 'playing') { player.failed = false; renderPmsg(); renderBand(); watchForClip(); }
       else if (s === 'format') renderBand();
       else if (s === 'reconnecting') renderPmsg(t('home.tv.reconnecting', 'Reconnecting to {name}', { name: tvStream.item ? tvStream.item.name : '' }));
       else if (s === 'nopicture' || s === 'failed' || s === 'stopped') {
