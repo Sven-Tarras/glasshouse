@@ -962,7 +962,7 @@
       var it = playerChannel();
       navTick();
       if (!it || player.catchup || !tvStream.playing || tvStream.paused || document.hidden || !guideAll().length) return openList();
-      var back = player.fromGuide;
+      var back = player.fromGuide, scope = player.scope;
       guide.pin = it;
       guide.pinning = true;
       closePlayer(false, true);
@@ -970,6 +970,15 @@
       if (!tilePreview.target) { guide.pin = null; return render(); }
       openGuide(it.id, Date.now() - guide.loadedAt < GUIDE_KEEP_MS, it);
       guide.pinBack = back;
+      // On the tab of the group the channel was picked in, else its section's.
+      var tab = guide.groups.indexOf(scope || '');
+      if (tab <= 0) { var secs = sectionsOf(it); for (var i = 0; i < secs.length && tab <= 0; i++) tab = guide.groups.indexOf(secs[i]); }
+      if (tab > 0) {
+        guideSetGroup(tab);
+        guide.row = Math.max(0, indexIn(guide.list, it.id));
+        guide.top = Math.max(0, guide.row - Math.floor(guideRowsShown() / 2));
+        renderGuide();
+      }
     }
 
     // Back, or OK on the channel playing on in the preview: full screen again, from the preview's stream.
@@ -1565,7 +1574,10 @@
       player.pick = kind;
       player.pickGroup = false;
       player.pcol = 0;
-      pickRows(kind).forEach(function (r, i) { if (r.on) player.pcol = i; });
+      // On the first row marked: the copy playing, above how it is carried.
+      var marked = -1;
+      pickRows(kind).forEach(function (r, i) { if (r.on && marked < 0) marked = i; });
+      if (marked >= 0) player.pcol = marked;
       player.list = true;
       renderList();
       clearTimeout(player.bandTimer);
@@ -1645,7 +1657,8 @@
       if (kind !== 'format') return trackRows(kind);
       // The channel's copies first, by picture, then how this one is carried.
       var cur = playerChannel(), rows = (copiesOf(cur) || []).map(function (c) {
-        return { label: copyLabel(c), copy: c, on: c === cur, sub: t('home.tv.copySub', 'Picture quality'), badge: (c.tags && c.tags[0]) || 'TV' };
+        var on = !!cur && c.id === cur.id;
+        return { label: copyLabel(c), copy: c, on: on, sub: on ? t('home.tv.copyOn', 'Playing now') : t('home.tv.copySub', 'Picture quality'), badge: (c.tags && c.tags[0]) || 'TV' };
       });
       if (!tvStream.switchable) return rows;
       return rows.concat(streamOutputs().map(function (o) {
