@@ -6773,6 +6773,8 @@
     "text": "Pronađena USB memorija, slobodno: {gb} GB.",
     "from": "USB stick found, {gb} GB free."
   },
+ "home.tv.tvPlayerTitle": {"text": "Пуштај MPEG-TS у плејеру телевизора", "from": "Play MPEG-TS in the TV’s player"},
+ "home.tv.tvPlayerDesc": {"text": "Сопствени плејер телевизора пушта сваки формат звука, укључујући Dolby, и приказује све звучне записе канала. Плејер Glasshouse-а, који се користи када је ово искључено, одржава канал током кратких прекида код провајдера, али Dolby пушта мање поуздано.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
   "home.tv.pauseTitle": {
     "text": "Pauziranje IPTV-a uživo",
     "from": "Pause live IPTV"

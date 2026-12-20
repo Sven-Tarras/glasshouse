@@ -238,6 +238,7 @@ function loadState() {
     }
   });
   if (c && c.timeshift === true) config.timeshift = true;
+  if (c && c.tvPlayer === true) config.tvPlayer = true;
   if (c && typeof c.recordLead === 'number' && c.recordLead >= 0 && c.recordLead <= 15) config.recordLead = Math.floor(c.recordLead);
   if (c && typeof c.recordTail === 'number' && c.recordTail >= 0 && c.recordTail <= 60) config.recordTail = Math.floor(c.recordTail);
   if (c && typeof c.eventZone === 'number' && c.eventZone >= -720 && c.eventZone <= 840 && c.eventZone % 15 === 0) config.eventZone = c.eventZone;
@@ -1263,6 +1264,7 @@ function status() {
     memory: { mode: memoryMode(), fallback: !!(lastPlan && lastPlan.fallback),
       available: memoryRead.available, needed: lastPlan ? lastPlan.needed : null },
     timeshift: { on: config.timeshift === true, stick: timeshift.stickNow() },
+    tvPlayer: config.tvPlayer === true,
     eventZone: typeof config.eventZone === 'number' ? config.eventZone : null,
     health: healthStatus(),
     revision: revision
@@ -2843,7 +2845,9 @@ function deliverStream(id, key, full, s, cb) {
   var local = timeshift.current(at);
   if (local) { s.url = local; s.timeshift = true; return cb(s); }
   // Home's own player reads MPEG-TS through the relay (relayStream); the TV's player takes s.url.
-  if (s.format === 'ts' && !(owner && owner.kind === 'enigma2') && (RELAY_HTTPS || !/^https:/i.test(s.url))) s.relay = '/api/iptv/relay?pl=' + encodeURIComponent(id) + '&key=' + encodeURIComponent(key) + (s.as ? '&as=' + s.as : '');
+  // tvPlayer: a provider's MPEG-TS channels go to the TV's own player, which plays Dolby sound and lists every track.
+  var nativeTs = config.tvPlayer === true && !(owner && owner.kind === 'hdhomerun');
+  if (s.format === 'ts' && !nativeTs && !(owner && owner.kind === 'enigma2') && (RELAY_HTTPS || !/^https:/i.test(s.url))) s.relay = '/api/iptv/relay?pl=' + encodeURIComponent(id) + '&key=' + encodeURIComponent(key) + (s.as ? '&as=' + s.as : '');
   /*
    * A provider's MPEG-TS channel: Home's own player plays one sound track, so
    * the relay reads them and sends the one chosen alone (lib/iptv-tsaudio).
@@ -2927,6 +2931,23 @@ function setTimeshift(body) {
   try { saveConfig(); } catch (e) { config.timeshift = before; return { ok: false, error: 'save' }; }
   if (!body.on) timeshift.stop();
   console.log('iptv: live TV pause ' + (body.on ? 'on' : 'off'));
+  changed();
+  return { ok: true, on: body.on };
+}
+
+/*
+ * A provider's MPEG-TS channels played in the TV's own player rather than
+ * Home's: every sound format, Dolby included, and the player's own list of
+ * tracks, without Home's player's cushion and joins for a provider that
+ * stalls. HLS channels play there already.
+ */
+function setTvPlayer(body) {
+  if (!body || typeof body.on !== 'boolean') return { ok: false, error: 'on' };
+  var before = config.tvPlayer;
+  if (body.on) config.tvPlayer = true;
+  else delete config.tvPlayer;
+  try { saveConfig(); } catch (e) { config.tvPlayer = before; return { ok: false, error: 'save' }; }
+  console.log('iptv: MPEG-TS in the TV\'s player ' + (body.on ? 'on' : 'off'));
   changed();
   return { ok: true, on: body.on };
 }
@@ -3497,6 +3518,7 @@ module.exports = {
   soundPick: soundPick,
   timeshiftStats: timeshiftStats,
   setTimeshift: setTimeshift,
+  setTvPlayer: setTvPlayer,
   timeshiftStatus: timeshiftStatus,
   schedulePath: schedulePath,
   lease: lease,

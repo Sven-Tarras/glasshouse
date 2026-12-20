@@ -767,7 +767,7 @@ function renderHomeTv() {
     ${homeOffNote}
   </div>` : '';
 
-  const playbackRows = hasReady && lineupCount ? (homeTvHealthRowHtml() + homeTvPauseHtml() + homeTvPinHtml() + homeTvLogosHtml() + homeTvRadioScreenHtml() + homeTvZoneHtml()) : '';
+  const playbackRows = hasReady && lineupCount ? (homeTvHealthRowHtml() + homeTvPlayerHtml() + homeTvPauseHtml() + homeTvPinHtml() + homeTvLogosHtml() + homeTvRadioScreenHtml() + homeTvZoneHtml()) : '';
   const playbackSec = playbackRows ? `<div class="tab-grp iptv-sec">
     <div class="pv-sec">${esc(t('home.tv.secPlayback', 'Guide and playback'))}</div>
     <div class="prot-table">${playbackRows}</div>
@@ -799,6 +799,16 @@ function renderHomeTv() {
     scheduleIptvGuideRefresh();
     scheduleIptvHealthPoll();
   }
+}
+
+// MPEG-TS channels in the TV's own player rather than Home's (lib/iptv setTvPlayer).
+function homeTvPlayerHtml() {
+  const on = !!(homeTv && homeTv.tvPlayer);
+  return `<div class="prot-row">
+    <div class="prot-main"><div class="prot-title">${esc(t('home.tv.tvPlayerTitle', 'Play MPEG-TS in the TV’s player'))}</div>
+      <div class="prot-desc">${esc(t('home.tv.tvPlayerDesc', 'The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably.'))}</div></div>
+    <div class="prot-status"><button type="button" class="pill pill-toggle ${on ? 'good' : 'idle'}" ${iptvWritable() ? '' : 'disabled'} onclick="homeTvSetPlayer(${on ? 'false' : 'true'})">${esc(on ? t('common.on', 'On') : t('common.off', 'Off'))}</button></div>
+  </div>`;
 }
 
 /*
@@ -960,6 +970,12 @@ async function homeTvClearPin() {
     if (e.message === 'forbidden') showErr(t('home.tv.pinClearHere', 'The PIN can only be cleared from a phone or computer on the same network as the TV, not on the TV or through an SSH tunnel to it.'));
     else showErr(t('home.tv.pinClearFailed', 'The PIN wasn’t cleared.') + ' ' + e.message);
   }
+  await homeTvLoad();
+  renderHomeTv();
+}
+
+async function homeTvSetPlayer(on) {
+  try { await homePost('/api/iptv/tvplayer', { on }); } catch (e) { showErr(e.message); }
   await homeTvLoad();
   renderHomeTv();
 }

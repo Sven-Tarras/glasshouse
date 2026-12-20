@@ -1031,6 +1031,27 @@ step('a provider\'s MPEG-TS channel offers its sound tracks to Home\'s player, a
   });
 });
 
+step('with the TV\'s player chosen, a provider\'s MPEG-TS channel goes to it and is not relayed', function (done) {
+  iptv.search(xc, 'harbour sport 1', '', function (s) {
+    var c = s.channels[0];
+    assert.equal(iptv.setOutput({ pl: xc, key: c.key, output: 'ts' }).ok, true);
+    assert.equal(iptv.setTvPlayer({ on: 'yes' }).ok, false, 'on is a boolean');
+    assert.deepEqual(iptv.setTvPlayer({ on: true }), { ok: true, on: true });
+    assert.strictEqual(iptv.status().tvPlayer, true);
+    iptv.playUrl(xc, c.key, false, function (stream) {
+      assert.strictEqual(stream.relay, undefined, 'no relay: Home opens it in the TV\'s player');
+      assert.strictEqual(stream.tracks, undefined, 'which lists the tracks itself');
+      assert.ok(/\.ts$/.test(stream.url), 'from the provider\'s link');
+      assert.deepEqual(iptv.setTvPlayer({ on: false }), { ok: true, on: false });
+      assert.strictEqual(iptv.status().tvPlayer, false);
+      iptv.playUrl(xc, c.key, false, function (again) {
+        assert.ok(again.relay, 'off again: Home\'s own player through the relay');
+        done();
+      });
+    });
+  });
+});
+
 step('a provider\'s stream that goes quiet is asked for again in the same response', function (done) {
   iptv.stop();
   iptv.init({ stateDir: stateDir, clients: function () { return [CURL]; }, version: 'test', relayRetryMs: [0], relayStallMs: 30, catchupMs: 600000, onChange: function () { changes++; } });

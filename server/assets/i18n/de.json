@@ -1,4 +1,6 @@
 {
+ "home.tv.tvPlayerTitle": {"text": "MPEG-TS im Player des Fernsehers abspielen", "from": "Play MPEG-TS in the TV’s player"},
+ "home.tv.tvPlayerDesc": {"text": "Der eigene Player des Fernsehers spielt jedes Tonformat, auch Dolby, und listet alle Tonspuren eines Senders. Der Player von Glasshouse, der verwendet wird, wenn dies aus ist, hält einen Sender über kurze Aussetzer des Anbieters hinweg am Laufen, spielt Dolby aber weniger zuverlässig.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "home.tvm.rowEmptyLine": {"from": "The star beside a channel puts it on Glasshouse Home’s IPTV row.", "text": "Der Stern neben einem Sender setzt ihn in die IPTV-Reihe von Glasshouse Home."},
  "home.tvm.bar.addGroupNamed": {"from": "Add {name} as a whole group", "text": "{name} als ganze Gruppe hinzufügen"},
  "home.official": {"from": "Official", "text": "Offiziell"},
