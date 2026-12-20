@@ -512,9 +512,12 @@
     } catch (e) {}
     function qualityRank(it) {
       var tags = ' ' + (it.tags || []).join(' ').toUpperCase() + ' ';
-      var rank = /[ ](4K|UHD|8K|2160P)[ ]/.test(tags) ? 4 : / (FHD|1080P) /.test(tags) ? 3 : / (HD|720P) /.test(tags) ? 2 : / SD /.test(tags) ? 0 : 1;
-      // A copy for phones or with a low bitrate is the last choice at its size.
-      return / (MOBIL|LOWBIT) /.test(tags) ? rank - 1.5 : rank;
+      var rank = /[ ](4K|UHD|8K|2160P)[ ]/.test(tags) ? 4 : / (FHD|1080P) /.test(tags) ? 3 : / 720P /.test(tags) ? 2 : / HD /.test(tags) ? 2.5 : / SD /.test(tags) ? 0 : 1;
+      // At one size the provider's own copy first, then satellite, then cable.
+      rank += / SAT /.test(tags) ? 0.1 : / KABEL /.test(tags) ? 0 : 0.2;
+      // Web copies come after every other copy, whatever size they claim: they are often encoded again at a
+      // lower bitrate. Copies for phones or with a low bitrate come last.
+      return / (MOBIL|LOWBIT) /.test(tags) ? rank - 20 : / WEB /.test(tags) ? rank - 10 : rank;
     }
     function variantSkipped(id) { return !!variantSkip[id] && Date.now() - variantSkip[id] < VARIANT_SKIP_MS; }
     // One name however a provider spells it: "Crime+Investigation" and "Crime & Investigation", "Nick. Jr." and

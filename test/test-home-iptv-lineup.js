@@ -224,6 +224,24 @@ function home(keys) {
 })();
 
 (function () {
+  var x = home(['a']);
+  var spelt = ['Sky Sport 2 HD (Web 1080p)', 'Sky Sport 2 (Mobil)', 'Sky Sport 2 HD (Kabel)', 'Sky Sport 2 HD (720p)', 'Sky Sport 2 HD (Sat)',
+    'Sky Sport 2 HD', 'Sky Sport 2 FHD (Sat)', 'Sky Sport 2 (Web 720p)'];
+  x.set(['a', 'web1080', 'mobil', 'kabel', '720', 'sat', 'hd', 'fhd', 'web720'], 2);
+  spelt.forEach(function (n, i) { x.lineup.channels[i + 1].name = n; });
+  x.api.loadLineup(2);
+  assert.deepEqual(x.api.lineupItems().map(function (c) { return c.key; }), ['a', 'fhd'], 'the best copy that is not on the web');
+  x.open('fhd');
+  x.run(1000);
+  ['hd', 'sat', 'kabel', '720', 'web1080', 'web720', 'mobil'].forEach(function (next) {
+    x.fail();
+    assert.strictEqual(x.on(), next, 'then ' + next);
+    x.run(1000);
+  });
+  console.log('  ✓ copies on the web come after the others, copies for phones last');
+})();
+
+(function () {
   // Marks in brackets are marks too: the three copies one channel.
   var names = require('../server/assets/iptv-names.js');
   var seen = ['DE: Sky Cinema Blockbuster HD', 'DE: Sky Cinema Blockbuster HD (HEVC)', 'DE: Sky Cinema Blockbuster HD (720p)'].map(names.tidyName);
