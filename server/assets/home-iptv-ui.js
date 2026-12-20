@@ -341,12 +341,13 @@
       recent = [it.id].concat(recent.filter(function (id) { return id !== it.id; })).slice(0, RECENT_MAX);
       try { window.localStorage.setItem(RECENT_KEY, JSON.stringify(recent)); } catch (e) {}
     }
-    // Those of them the lineup still has, but for the one playing.
+    // Those of them the lineup still has, but for the one playing: at most RECENT_SHOWN, the rows Red's list fits.
+    var RECENT_SHOWN = 7;
     function recentItems() {
       var cur = playerChannel(), out = [];
       recent.forEach(function (id) {
         var i = indexIn(player.items, id);
-        if (i !== -1 && !(cur && cur.id === id)) out.push(player.items[i]);
+        if (i !== -1 && !(cur && cur.id === id) && out.length < RECENT_SHOWN) out.push(player.items[i]);
       });
       return out;
     }
@@ -1247,7 +1248,9 @@
       if (k === KEY.play) return tsPlay();
       if (k === KEY.stop) return tsBehindLive() ? askLive() : undefined;
       if (k === KEY.yellow || k === KEY.green || k === KEY.blue) return openPick(k === KEY.yellow ? 'format' : k === KEY.green ? 'audio' : 'text');
-      if (k === KEY.red && !player.list) return previousChannel();
+      // Red: the recent channels, the one watched before marked; Red again goes straight to it.
+      if (k === KEY.red && player.list && player.pick === 'recent') { var lastRow = pickRows('recent')[0]; return lastRow ? takePick('recent', lastRow) : closeList(); }
+      if (k === KEY.red && !player.list) return recentChannels();
       if (player.list && player.pick) {
         listIdle();
         var picks = pickRows(player.pick), pickWas = player.pcol;
@@ -1323,7 +1326,14 @@
     }
     function outputLabel(o) { return o === 'hls' ? 'HLS' : o === 'transcode' ? t('home.tv.transcode', 'Transcoding') : 'MPEG-TS'; }
 
-    // Red: back to the channel watched before, and again to this one.
+    // The recent channels in the channel list's place; with one or none, Red goes back as a previous-channel key.
+    function recentChannels() {
+      if (recentItems().length < 2) return previousChannel();
+      navTick();
+      openPick('recent');
+    }
+
+    // Back to the channel watched before, and again to this one.
     function previousChannel() {
       var i = player.prevId ? indexIn(player.items, player.prevId) : -1;
       if (i === -1) return toast(t('home.tv.previous', 'Previous channel'), t('home.tv.noPrevious', 'No other channel watched yet'));
@@ -1341,7 +1351,7 @@
      * numbered and the one playing marked as there: up and down to another, OK
      * to take it, Right or Back to close them. OK held: the menu (Previous
      * channel, Recent channels, Start over, Sound, Subtitles, Stream, the
-     * channel list, Sport now); Green:
+     * channel list, Sport now); Red: the recent channels; Green:
      * the sound tracks, Blue: the subtitles (Off first), Yellow: MPEG-TS or HLS.
      * One opened over the channels or another list takes its place, and Left
      * goes back to it. Sound and subtitles where the TV's own player lists
