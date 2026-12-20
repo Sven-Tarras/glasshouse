@@ -2600,7 +2600,9 @@ function relayStream(id, key, req, res, as, pick) {
   // Tvheadend pass streams can trip the restart detector mid-broadcast.
   // Forward the original packets and let the native player handle the timestamps.
   var login = tvheadendLogin(p, s.url);
-  var splice = tuner || login ? null : new Splice();
+  // native=1: the TV's own player reads it (tvPlayer), the stream as it comes; it reconnects itself.
+  var forNative = /[?&]native=1(&|$)/.test(String(req && req.url || ''));
+  var splice = tuner || login || forNative ? null : new Splice();
   // A tuner's channel: its sound tracks read, and the one chosen kept (lib/iptv-tsaudio).
   // The encoder's stream has a program of its own (1), not the channel's.
   // A provider's MPEG-TS channel for Home's own player too, which plays one sound track:
@@ -2866,6 +2868,16 @@ function deliverStream(id, key, full, s, cb) {
   if (s.relay && !(owner && owner.kind === 'hdhomerun')) {
     s.relay += soundQuery(s.pick);
     s.tracks = 'mse';
+  }
+  /*
+   * tvPlayer: the TV's player takes the channel through the relay too, every
+   * track passed on, so the relay reads their formats for its list (tracks
+   * 'native'): the player lists tracks by language alone. One connection, as
+   * an account may allow no second to read them from.
+   */
+  if (nativeTs && s.format === 'ts' && !(owner && owner.kind === 'enigma2') && (RELAY_HTTPS || !/^https:/i.test(s.url))) {
+    s.url = '/api/iptv/relay?pl=' + encodeURIComponent(id) + '&key=' + encodeURIComponent(key) + (s.as ? '&as=' + s.as : '') + '&native=1';
+    s.tracks = 'native';
   }
   function live() {
     if (owner && owner.kind === 'hdhomerun') {

@@ -1031,7 +1031,7 @@ step('a provider\'s MPEG-TS channel offers its sound tracks to Home\'s player, a
   });
 });
 
-step('with the TV\'s player chosen, a provider\'s MPEG-TS channel goes to it and is not relayed', function (done) {
+step('with the TV\'s player chosen, a provider\'s MPEG-TS channel goes to it through the relay, untouched', function (done) {
   iptv.search(xc, 'harbour sport 1', '', function (s) {
     var c = s.channels[0];
     assert.equal(iptv.setOutput({ pl: xc, key: c.key, output: 'ts' }).ok, true);
@@ -1039,14 +1039,32 @@ step('with the TV\'s player chosen, a provider\'s MPEG-TS channel goes to it and
     assert.deepEqual(iptv.setTvPlayer({ on: true }), { ok: true, on: true });
     assert.strictEqual(iptv.status().tvPlayer, true);
     iptv.playUrl(xc, c.key, false, function (stream) {
-      assert.strictEqual(stream.relay, undefined, 'no relay: Home opens it in the TV\'s player');
-      assert.strictEqual(stream.tracks, undefined, 'which lists the tracks itself');
-      assert.ok(/\.ts$/.test(stream.url), 'from the provider\'s link');
-      assert.deepEqual(iptv.setTvPlayer({ on: false }), { ok: true, on: false });
-      assert.strictEqual(iptv.status().tvPlayer, false);
-      iptv.playUrl(xc, c.key, false, function (again) {
-        assert.ok(again.relay, 'off again: Home\'s own player through the relay');
-        done();
+      assert.strictEqual(stream.relay, undefined, 'no relay for Home\'s player: Home opens it in the TV\'s');
+      assert.strictEqual(stream.url, '/api/iptv/relay?pl=' + encodeURIComponent(xc) + '&key=' + encodeURIComponent(c.key) + '&native=1',
+        'which reads it through the relay, for the formats of its tracks');
+      assert.strictEqual(stream.tracks, 'native');
+      TOKEN_BODY = twoSoundStream();
+      var relayServer = http.createServer(function (req, res) {
+        var q = urlLib.parse(req.url, true).query;
+        iptv.relay(String(q.pl || ''), String(q.key || ''), req, res, '', null);
+      });
+      relayServer.listen(0, '127.0.0.1', function () {
+        http.get({ host: '127.0.0.1', port: relayServer.address().port, path: stream.url, agent: false }, function (res) {
+          var parts = [];
+          res.on('data', function (d) { parts.push(d); });
+          res.on('end', function () {
+            assert.strictEqual(Buffer.concat(parts).toString('hex'), TOKEN_BODY.toString('hex'), 'every packet as it came, nothing held');
+            TOKEN_BODY = null;
+            relayServer.close();
+            assert.deepEqual(iptv.setTvPlayer({ on: false }), { ok: true, on: false });
+            assert.strictEqual(iptv.status().tvPlayer, false);
+            iptv.playUrl(xc, c.key, false, function (again) {
+              assert.ok(again.relay, 'off again: Home\'s own player through the relay');
+              assert.ok(/\.ts$/.test(again.url), 'the TV\'s player keeping the provider\'s link');
+              done();
+            });
+          });
+        });
       });
     });
   });

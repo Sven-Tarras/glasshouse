@@ -339,8 +339,16 @@
       tvStream.tracksSeen = gen;
       tracks.applyPreferred(v);
       var l = tracks.list(v);
-      if (!tvStream.serverTracks) return streamEvent('tracks', { audio: l.audio.length, text: l.text.length, listed: v.audioTracks ? 'yes' : 'no' });
       var it = tvStream.item;
+      if (!tvStream.serverTracks) {
+        // Through the relay in the TV's player (tracks 'native'): the formats it read, for the player's list.
+        if (tvStream.nativeRelay) {
+          deps.getJson('/api/iptv/tracks?pl=' + encodeURIComponent(it.pl) + '&key=' + encodeURIComponent(it.key), function (r) {
+            if (gen === tvStream.gen && r && r.ok && r.audio) codecMemo[it.pl + ':' + it.key] = r.audio.map(function (a) { return a.codec || ''; });
+          });
+        }
+        return streamEvent('tracks', { audio: l.audio.length, text: l.text.length, listed: v.audioTracks ? 'yes' : 'no' });
+      }
       deps.getJson('/api/iptv/tracks?pl=' + encodeURIComponent(it.pl) + '&key=' + encodeURIComponent(it.key), function (r) {
         if (gen !== tvStream.gen) return;
         tvStream.serverAudio = r && r.ok && r.audio ? { audio: r.audio, chosen: r.chosen } : null;
@@ -496,7 +504,7 @@
        * its list ({ audio: [{ pid, lang, codec, ad }], chosen }), audioPick the PID
        * chosen in this visit.
        */
-      serverTracks: false, serverAudio: null, audioPick: 0,
+      serverTracks: false, serverAudio: null, audioPick: 0, nativeRelay: false,
       // A tuner channel's teletext subtitle pages ([{ page, lang, hoh }]), the one shown, and what is read of it.
       serverText: [], subsPage: '', subs: null, subsPoll: null, subsDraw: null };
 
@@ -663,6 +671,7 @@
       tvStream.bitrate = 0;
       tvStream.codec = '';
       tvStream.serverTracks = false;
+      tvStream.nativeRelay = false;
       tvStream.serverAudio = null;
       tvStream.audioPick = 0;
       tvStream.serverText = [];
@@ -716,6 +725,7 @@
         tvStream.codec = tvStream.radio && typeof r.codec === 'string' ? r.codec : '';
         if (tvStream.radio) lease(true);
         tvStream.serverTracks = r.tracks === 'relay';
+        tvStream.nativeRelay = r.tracks === 'native';
         tvStream.timeshift = r.timeshift === true;
         // A new recording starts at the live point.
         if (!tvStream.timeshift || r.url !== tvStream.tsUrl) tvStream.behindMs = 0;
