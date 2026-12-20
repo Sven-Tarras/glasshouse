@@ -241,6 +241,7 @@ function loadState() {
   if (c && c.timeshift === true) config.timeshift = true;
   if (c && c.tvPlayer === true) config.tvPlayer = true;
   if (c && c.tsFirst === true) config.tsFirst = true;
+  if (c && typeof c.lastChannel === 'string' && c.lastChannel.length <= 200) config.lastChannel = c.lastChannel;
   if (c && typeof c.recordLead === 'number' && c.recordLead >= 0 && c.recordLead <= 15) config.recordLead = Math.floor(c.recordLead);
   if (c && typeof c.recordTail === 'number' && c.recordTail >= 0 && c.recordTail <= 60) config.recordTail = Math.floor(c.recordTail);
   if (c && typeof c.eventZone === 'number' && c.eventZone >= -720 && c.eventZone <= 840 && c.eventZone % 15 === 0) config.eventZone = c.eventZone;
@@ -2909,7 +2910,10 @@ function catchupUrl(id, key, start, end, cb) {
 
 function deliverStream(id, key, full, s, cb) {
   var at = id + ':' + key;
-  if (full) playing = at;
+  if (full) {
+    playing = at;
+    rememberLast(at);
+  }
   timeshift.release(at);
   /*
    * A tuner's channel plays through the TV's relay: it sends the stream port's
@@ -2994,7 +2998,40 @@ function nowPlaying() {
   for (var i = 0; list && i < list.length; i++) {
     if (list[i][0] <= t && list[i][1] > t) prog = { title: list[i][2], start: list[i][0], end: list[i][1] };
   }
-  return { id: playing, name: name, pl: pl, logo: (a && a.logo) || null, programme: prog, at: t, pausable: config.timeshift === true };
+  return { id: playing, name: name, pl: pl, logo: (a && a.logo) || null, programme: prog, at: t, pausable: config.timeshift === true,
+    stream: streamFacts(pl, playing.slice(cut + 1)) };
+}
+
+// The channel played full screen last, kept over a restart: a launcher's Live TV tile starts it again.
+function rememberLast(at) {
+  if (config.lastChannel === at) return;
+  config.lastChannel = at;
+  try { saveConfig(); } catch (e) { console.error('iptv: could not save its settings: ' + (e.code || e.message)); }
+}
+// It, where it is still in the lineup and plays; else null.
+function lastChannel() {
+  var at = config.lastChannel, c = at ? getLineup().byId[at] : null;
+  return c && !c.missing && !c.unplayable ? at : null;
+}
+
+/*
+ * What the relay reads of a channel playing (relayTracks), for Home
+ * Assistant: the video's codec, frame rate and bitrate, and the sound track
+ * playing: the one chosen, else the first not for audio description. null
+ * where no relay reads it (HLS, a channel the TV's player reads itself).
+ */
+function streamFacts(pl, key) {
+  var t = tracksOf(pl, key);
+  if (!t) return null;
+  var info = t.info || {}, audio = t.audio || [], sound = null, i;
+  for (i = 0; i < audio.length && !sound; i++) if (audio[i].pid === t.chosen) sound = audio[i];
+  for (i = 0; i < audio.length && !sound; i++) if (!audio[i].ad) sound = audio[i];
+  sound = sound || audio[0] || null;
+  return {
+    video: info.video || null, fps: info.fps || null, kbps: info.kbps || null,
+    sound: sound ? sound.codec : null, layout: sound && info.layouts ? info.layouts[sound.pid] || null : null,
+    lang: sound && sound.lang ? sound.lang : null
+  };
 }
 
 /*
@@ -3651,6 +3688,7 @@ module.exports = {
   _tick: tick,
   _catchUp: catchUp,
   _gc: gc,
+  lastChannel: lastChannel,
   _isLoopbackHost: isLoopbackHost,
   _sharedRequest: sharedRequest,
   BUDGET: BUDGET

@@ -1103,6 +1103,21 @@ step('with Xtream channels starting as MPEG-TS, Yellow\'s HLS is the exception k
   });
 });
 
+step('the channel played full screen last is kept, for a launcher\'s Live TV tile', function (done) {
+  iptv.search(xc, 'harbour sport 1', '', function (s) {
+    var c = s.channels[0];
+    iptv.playUrl(xc, c.key, false, function () {
+      assert.notStrictEqual(iptv.lastChannel(), xc + ':' + c.key, 'a preview is not watching');
+      iptv.playUrl(xc, c.key, true, function () {
+        assert.strictEqual(iptv.lastChannel(), xc + ':' + c.key);
+        var saved = JSON.parse(fs.readFileSync(path.join(stateDir, 'iptv', 'config.json'), 'utf8'));
+        assert.strictEqual(saved.lastChannel, xc + ':' + c.key, 'and kept over a restart');
+        done();
+      });
+    });
+  });
+});
+
 step('a provider\'s channel opened twice shares one connection, and an account allowing one has one channel open', function (done) {
   iptv.search(xc, 'harbour sport', '', function (found) {
     var one = found.channels.filter(function (c) { return c.name === 'Harbour Sport 1'; })[0];

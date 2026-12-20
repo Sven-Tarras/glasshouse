@@ -256,6 +256,12 @@ behind them may change.
 `Glasshouse.iptv.guide(cb)`
 :   Opens the IPTV guide in the Glasshouse IPTV app.
 
+`Glasshouse.iptv.last(cb)`, `.resume(cb)`
+:   `last` answers the id of the channel played full screen last, as
+    `iptv.channels()` gives it, or `null` where there is none or it has left
+    the lineup. `resume` plays that channel in the Glasshouse IPTV app, or
+    opens the guide where there is none: a Live TV tile's action.
+
 `Glasshouse.lgHome(cb)`
 :   Opens LG's Home, until something else is opened or Home is pressed again.
 

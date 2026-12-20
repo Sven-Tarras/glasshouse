@@ -136,6 +136,7 @@ control on the Server tab.
 | `GET /api/iptv/lineup` | Internet TV's channels, where the owner has added playlists |
 | `GET /api/iptv/guide` | What is on each channel now and next |
 | `GET /api/iptv/logo` | A channel's logo, by `pl` and `id` |
+| `GET /api/iptv/last` | The channel played full screen last: `{ "id": "<playlist>:<key>" }`, `id` `null` where there is none |
 | `POST /api/iptv/play` | Plays a channel: `{ "id": "<playlist>:<key>" }` |
 | `GET /api/addons/settings` | The add-on's settings, by `id` |
 | `GET /api/signal` | What the picture's signal is, as `signal`: see [The signal](#the-signal). Level 2 |

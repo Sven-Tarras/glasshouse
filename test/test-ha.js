@@ -18,6 +18,12 @@ console.log('Running test-ha.js ...');
   assert.strictEqual(ha.tvActivityState(tv, { name: 'BBC ONE East' }).iptv_programme, null);
   assert.strictEqual(ha.tvActivityState(tv, null).iptv_channel, null);
   assert.strictEqual(ha.tvActivityState(tv, null).iptv_programme, null);
+  var streamed = ha.tvActivityState(tv, { name: 'Sky Sport 2', stream: { video: 'HEVC', fps: 50, kbps: 9800, sound: 'E-AC-3', layout: '5.1', lang: 'deu' } });
+  assert.strictEqual(streamed.iptv_video, 'HEVC 50 fps');
+  assert.strictEqual(streamed.iptv_sound, 'E-AC-3 5.1');
+  assert.deepEqual(streamed.iptv_stream, { video: 'HEVC', fps: 50, kbps: 9800, sound: 'E-AC-3', channels: '5.1', language: 'deu' });
+  assert.strictEqual(activity.iptv_video, null, 'no relay reading it, nothing said');
+  assert.strictEqual(ha.tvActivityState(tv, { name: 'X', stream: { video: 'H.264', sound: 'AAC' } }).iptv_sound, 'AAC', 'channels not read yet');
   assert.strictEqual(ha.tvActivityState({}, null).wake_reason, null);
   assert.strictEqual(ha.tvActivityState({}, null).display_state, null);
   tv.screenSaver = true;
@@ -33,7 +39,7 @@ console.log('Running test-ha.js ...');
   assert.strictEqual(ha.tvActivityState(tv, channel).wake_reason, 'HDMI CEC');
 
   var entities = ha.buildEntities({ pfx: 'lgtv' });
-  ['display_state', 'last_wake_reason', 'iptv_channel', 'iptv_programme'].forEach(function (id) {
+  ['display_state', 'last_wake_reason', 'iptv_channel', 'iptv_programme', 'iptv_video', 'iptv_sound'].forEach(function (id) {
     var item = entities.filter(function (ent) { return ent.type === 'sensor' && ent.id === id; })[0];
     assert.strictEqual(item.payload.state_topic, 'lgtv/telemetry');
     assert.ok(item.payload.value_template.indexOf('tvActivity') !== -1);
