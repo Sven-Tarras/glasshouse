@@ -185,4 +185,23 @@ function home(keys) {
   console.log('  ✓ a change heard of during a read is not lost');
 })();
 
+(function () {
+  var x = home(['a']);
+  x.set(['a', 'zdf-hd', 'zdf-fhd', 'c'], 2);
+  x.lineup.channels[1].name = 'ZDF HD';
+  x.lineup.channels[2].name = 'ZDF FHD';
+  x.api.loadLineup(2);
+  assert.deepEqual(x.api.lineupItems().map(function (c) { return c.key; }), ['a', 'zdf-fhd', 'c'], 'two copies of a channel are one entry, the better picture');
+  x.open('a');
+  x.key('chUp');
+  x.run(1000);
+  assert.strictEqual(x.on(), 'zdf-fhd', 'channel up reaches it once');
+  x.fail();
+  assert.strictEqual(x.on(), 'zdf-hd', 'a copy that will not play gives way to the next');
+  x.run(1000);
+  assert.deepEqual(x.played, ['a', 'zdf-fhd', 'zdf-hd']);
+  assert.strictEqual(x.api.lineupItems().length, 3, 'still one entry');
+  console.log('  ✓ copies of a channel in other qualities are one entry, and one that fails gives way to the next');
+})();
+
 console.log('ALL test-home-iptv-lineup.js assertions passed!\n');

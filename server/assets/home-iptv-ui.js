@@ -396,7 +396,7 @@
       var cur = playerChannel(), out = [];
       recent.forEach(function (id) {
         var i = indexIn(player.items, id);
-        if (i !== -1 && !(cur && cur.id === id) && out.length < RECENT_SHOWN) out.push(player.items[i]);
+        if (i !== -1 && player.items[i] !== cur && out.indexOf(player.items[i]) === -1 && out.length < RECENT_SHOWN) out.push(player.items[i]);
       });
       return out;
     }
@@ -488,7 +488,88 @@
       });
       return live.concat(later);
     }
-    function lineupItems() { return (tvLineup && tvLineup.channels.length ? tvLineup.channels : tvItems()).filter(playable); }
+    function lineupItems() { return tvLineup && tvLineup.channels.length ? collapsedLineup() : tvItems().filter(playable); }
+
+    /*
+     * Copies of one channel in one section, the same name told apart by the
+     * quality marks the provider put in it (HD, FHD, 4K, HEVC): one entry in
+     * the channel list, the guide, the numbers counted and channel up and
+     * down. The copy is the one chosen with Yellow (kept on the TV), else the
+     * best picture. One that will not play gives way to the next best for
+     * VARIANT_SKIP_MS (variantFailed). indexIn finds a channel by any copy's
+     * id, so the last channel, the recent ones and the owner's lists still
+     * reach it whichever copy they name.
+     */
+    var VARIANT_KEY = 'gh-iptv-variant', VARIANT_SKIP_MS = 30 * 60000;
+    var variantPick = {}, variantSkip = {}, variantVer = 0;
+    var variants = { from: null, ver: -1, out: [], byKey: {}, keyOf: {} };
+    try {
+      var keptPick = JSON.parse(window.localStorage.getItem(VARIANT_KEY) || '{}');
+      if (keptPick && typeof keptPick === 'object') variantPick = keptPick;
+    } catch (e) {}
+    function qualityRank(it) {
+      var tags = ' ' + (it.tags || []).join(' ').toUpperCase() + ' ';
+      return /[ ](4K|UHD|8K)[ ]/.test(tags) ? 4 : / FHD /.test(tags) ? 3 : / HD /.test(tags) ? 2 : / SD /.test(tags) ? 0 : 1;
+    }
+    function variantSkipped(id) { return !!variantSkip[id] && Date.now() - variantSkip[id] < VARIANT_SKIP_MS; }
+    function variantKeyOf(it) { return sectionOf(it) + '\u0001' + String(it.name || '').toLowerCase(); }
+    function chosenCopy(key, copies) {
+      var best = null;
+      copies.forEach(function (c) { if (c.id === variantPick[key] && !variantSkipped(c.id)) best = c; });
+      if (best) return best;
+      copies.forEach(function (c) { if (!variantSkipped(c.id) && (!best || qualityRank(c) > qualityRank(best))) best = c; });
+      return best || copies[0];
+    }
+    function collapsedLineup() {
+      var all = tvLineup.channels;
+      if (variants.from === all && variants.ver === variantVer) return variants.out;
+      var byKey = {}, order = [], keyOf = {}, out = [];
+      all.filter(playable).forEach(function (it) {
+        var k = variantKeyOf(it);
+        if (!byKey[k]) { byKey[k] = []; order.push(k); }
+        byKey[k].push(it);
+        keyOf[it.id] = k;
+      });
+      order.forEach(function (k) { out.push(byKey[k].length < 2 ? byKey[k][0] : chosenCopy(k, byKey[k])); });
+      variants = { from: all, ver: variantVer, out: out, byKey: byKey, keyOf: keyOf };
+      return out;
+    }
+    // The copies of a channel, the best picture first, where it has more than one.
+    function copiesOf(it) {
+      var k = it && variants.keyOf[it.id], copies = k ? variants.byKey[k] : null;
+      return copies && copies.length > 1 ? copies.slice().sort(function (a, b) { return qualityRank(b) - qualityRank(a); }) : null;
+    }
+    function copyLabel(it) { return tagText(it.tags) || t('home.tv.copyPlain', 'Standard'); }
+    // Yellow: this copy from now on.
+    function chooseCopy(it) {
+      var k = variants.keyOf[it.id];
+      if (!k) return;
+      variantPick[k] = it.id;
+      delete variantSkip[it.id];
+      try { window.localStorage.setItem(VARIANT_KEY, JSON.stringify(variantPick)); } catch (e) {}
+      variantVer++;
+      player.items = lineupItems();
+      zapTo(Math.max(0, indexIn(player.items, it.id)), true);
+    }
+    // A copy that would not play: the next best, while there is one not tried.
+    function variantFailed(it) {
+      var copies = copiesOf(it);
+      if (!copies) return false;
+      variantSkip[it.id] = Date.now();
+      var left = copies.filter(function (c) { return !variantSkipped(c.id); });
+      variantVer++;
+      if (!left.length) {
+        // Every copy tried: OK starts again from the one chosen.
+        copies.forEach(function (c) { delete variantSkip[c.id]; });
+        return false;
+      }
+      player.items = lineupItems();
+      var at = indexIn(player.items, it.id);
+      if (at === -1) return false;
+      toast(it.name, t('home.tv.copyNext', 'Not playing in {from}: trying {to}', { from: copyLabel(it), to: copyLabel(player.items[at]) }));
+      zapTo(at, true);
+      return true;
+    }
     // A section's name: the owner's, else its group's, else the picks'.
     function sectionName(key) {
       var own = ownList(key);
@@ -506,9 +587,14 @@
     }
     // A list's channels from those given, in the list's order.
     function inList(list, items) {
-      var byId = {};
-      items.forEach(function (it) { byId[it.id] = it; });
-      return list.ids.map(function (id) { return byId[id]; }).filter(Boolean);
+      var byId = {}, byKey = {}, seen = {};
+      items.forEach(function (it) { byId[it.id] = it; if (variants.keyOf[it.id]) byKey[variants.keyOf[it.id]] = it; });
+      // A list naming a copy shown under another, or two copies, has the channel once.
+      return list.ids.map(function (id) { return byId[id] || byKey[variants.keyOf[id]]; }).filter(function (it) {
+        if (!it || seen[it.id]) return false;
+        seen[it.id] = true;
+        return true;
+      });
     }
     function ownListKeys() {
       return tvLineup ? tvLineup.lists.filter(function (l) { return l.ids.length; }).map(function (l) { return 'L' + l.id; }) : [];
@@ -584,6 +670,9 @@
 
     function indexIn(list, id) {
       for (var i = 0; i < list.length; i++) if (list[i].id === id) return i;
+      // Another copy of the same channel (collapsedLineup).
+      var k = variants.keyOf[id];
+      if (k) for (i = 0; i < list.length; i++) if (variants.keyOf[list[i].id] === k) return i;
       return -1;
     }
 
@@ -763,6 +852,7 @@
         // Only a provider's account has a limit on streams: a plain list has no account to blame.
         var hasAccount = tvStream.account;
         stopTvStream();
+        if (why !== 'tuner-busy' && !takenOut() && variantFailed(playerChannel())) return;
         player.failed = true;
         if (takenOut()) goneMessage();
         else renderPmsg(why === 'tuner-busy' ? t('home.tv.tunerBusy', 'All tuners are busy') :
@@ -1448,7 +1538,7 @@
         var mine = tvStream.item === playerChannel();
         if (!mine || (kind !== 'format' && !tvStream.playing)) return;
         if (kind === 'format' && player.catchup) return;
-        if (kind === 'format' && !tvStream.switchable) return toast(t('home.tv.streamTitle', 'Stream'), t('home.tv.oneFormat', 'This channel has one kind of stream here'));
+        if (kind === 'format' && !tvStream.switchable && !copiesOf(playerChannel())) return toast(t('home.tv.streamTitle', 'Stream'), t('home.tv.oneFormat', 'This channel has one kind of stream here'));
         var tracks = pickRows(kind);
         if (kind === 'audio' && tracks.length < 2) return toast(t('home.tv.sound', 'Sound'), t('home.tv.oneSound', 'This channel has one sound track here'));
         if (kind === 'text' && tracks.length < 2) return toast(t('home.tv.subtitles', 'Subtitles'), t('home.tv.noSubtitles', 'This channel has no subtitles here'));
@@ -1520,7 +1610,7 @@
         return;
       }
       closeList();
-      if (kind === 'format') { if (!row.on) switchFormat(row.out); return; }
+      if (kind === 'format') { if (!row.on) { if (row.copy) chooseCopy(row.copy); else switchFormat(row.out); } return; }
       // Said in a toast where it changes the stream's tracks.
       var done = kind === 'audio' ? iptvPlayer.selectAudio(row.track) : iptvPlayer.selectText(row.track);
       if (done) toast(kind === 'audio' ? t('home.tv.sound', 'Sound') : t('home.tv.subtitles', 'Subtitles'), row.label);
@@ -1541,9 +1631,14 @@
         });
       }
       if (kind !== 'format') return trackRows(kind);
-      return streamOutputs().map(function (o) {
-        return { label: outputLabel(o), out: o, on: o === currentOutput(), badge: o === 'hls' ? 'HLS' : o === 'transcode' ? 'H.264' : 'TS' };
+      // The channel's copies first, by picture, then how this one is carried.
+      var cur = playerChannel(), rows = (copiesOf(cur) || []).map(function (c) {
+        return { label: copyLabel(c), copy: c, on: c === cur, sub: t('home.tv.copySub', 'Picture quality'), badge: (c.tags && c.tags[0]) || 'TV' };
       });
+      if (!tvStream.switchable) return rows;
+      return rows.concat(streamOutputs().map(function (o) {
+        return { label: outputLabel(o), out: o, on: o === currentOutput(), badge: o === 'hls' ? 'HLS' : o === 'transcode' ? 'H.264' : 'TS' };
+      }));
     }
 
     // What OK held offers in the player, each with what it does under its name.
