@@ -242,6 +242,42 @@
    * for no subtitles.
    */
   var TRACKS_KEY = 'gh-iptv-tracks';
+  // The sound track chosen for each channel, the most recent SOUND_KEEP kept.
+  var SOUND_KEY = 'gh-iptv-sound', SOUND_KEEP = 300;
+  var LAYOUT_CHANNELS = { '1.0': 1, '2.0': 2, '3.0': 3, '4.0': 4, '5.0': 5, '5.1': 6, '7.1': 8 };
+  /*
+   * The sound track to start a channel with, from the relay's list ({ pid,
+   * lang, codec, ad }) and the channels it read of each (layouts by PID):
+   * the one chosen for the channel before, where it still has it; else, in
+   * the language chosen last (or the channel's first), the one with the most
+   * channels, so the receiver gets 5.1 where a channel sends both 5.1 and
+   * stereo. AC-3 and E-AC-3 whose channels are not read yet count as 5.1.
+   * -1: leave the stream's own.
+   */
+  function chooseSound(audio, layouts, kept, lang) {
+    var i;
+    audio = audio || [];
+    layouts = layouts || {};
+    if (kept) {
+      for (i = 0; i < audio.length; i++) if (audio[i].pid === kept.pid && audio[i].lang === kept.lang) return i;
+      for (i = 0; i < audio.length; i++) if (audio[i].lang === kept.lang && audio[i].codec === kept.codec && !audio[i].ad) return i;
+    }
+    var main = [];
+    for (i = 0; i < audio.length; i++) if (!audio[i].ad) main.push(i);
+    if (main.length < 2) return -1;
+    var want = '';
+    for (i = 0; i < main.length && lang; i++) if (audio[main[i]].lang === lang) want = lang;
+    if (!want) want = audio[main[0]].lang || '';
+    var best = -1, bestScore = -1;
+    main.forEach(function (n) {
+      var a = audio[n];
+      if ((a.lang || '') !== want) return;
+      var score = LAYOUT_CHANNELS[layouts[a.pid]] || (/^E?-?AC-?3$/i.test(a.codec || '') ? 6 : 2);
+      if (score > bestScore) { best = n; bestScore = score; }
+    });
+    return best;
+  }
+
   function createTracks(storage) {
     function getStore() {
       if (storage !== undefined) return storage;
@@ -256,6 +292,11 @@
       var d = prefs();
       d[kind] = lang;
       try { var st = getStore(); if (st) st.setItem(TRACKS_KEY, JSON.stringify(d)); } catch (e) {}
+    }
+    function soundStore() {
+      var d = null;
+      try { var st = getStore(); d = JSON.parse((st && st.getItem(SOUND_KEY)) || 'null'); } catch (e) {}
+      return d && typeof d === 'object' && d.order ? d : { order: [], by: {} };
     }
     function audioList(v) {
       var out = [], at = v && v.audioTracks;
@@ -304,6 +345,23 @@
         setPref('text', i === -1 ? 'off' : langOf(list[i]));
         return true;
       },
+      // The track chosen for a channel ({ pid, lang, codec }), or null; and kept.
+      channelSound: function (id) { var d = soundStore(); return d.by[id] || null; },
+      setChannelSound: function (id, sound) {
+        var d = soundStore(), at = d.order.indexOf(id);
+        if (at !== -1) d.order.splice(at, 1);
+        d.order.push(id);
+        d.by[id] = { pid: sound.pid, lang: sound.lang || '', codec: sound.codec || '' };
+        while (d.order.length > SOUND_KEEP) delete d.by[d.order.shift()];
+        try { var st = getStore(); if (st) st.setItem(SOUND_KEY, JSON.stringify(d)); } catch (e) {}
+      },
+      // A track of the TV's player's list turned on, the language chosen last left as it is.
+      enableAudio: function (v, i) {
+        var list = audioList(v);
+        if (!list[i] || list[i].on) return false;
+        pickAudio(list, i);
+        return true;
+      },
       // The languages last chosen, where this stream has them.
       applyPreferred: function (v) {
         var p = prefs(), a = audioList(v), tx = textList(v), i;
@@ -328,6 +386,8 @@
      * shows them too.
      */
     var codecMemo = {};
+    // The relay's sound tracks of a channel the TV's player reads through it ({ pid, lang, codec, ad }), for this visit.
+    var relayAudio = {};
     /*
      * Once a stream plays: the languages chosen before, taken where it has
      * them, and what it offers, into the log, as which TVs list tracks for
@@ -344,7 +404,15 @@
         // Through the relay in the TV's player (tracks 'native'): the formats it read, for the player's list.
         if (tvStream.nativeRelay) {
           deps.getJson('/api/iptv/tracks?pl=' + encodeURIComponent(it.pl) + '&key=' + encodeURIComponent(it.key), function (r) {
-            if (gen === tvStream.gen && r && r.ok && r.audio) codecMemo[it.pl + ':' + it.key] = r.audio.map(function (a) { return a.codec || ''; });
+            if (gen !== tvStream.gen || !r || !r.ok || !r.audio) return;
+            var chId = it.pl + ':' + it.key;
+            codecMemo[chId] = r.audio.map(function (a) { return a.codec || ''; });
+            relayAudio[chId] = r.audio;
+            // The track kept for the channel, else the most channels in the language: the TV's player lists the relay's tracks in its order.
+            var at = chooseSound(r.audio, r.info && r.info.layouts, tracks.channelSound(chId), tracks.preferredAudio());
+            if (at !== -1 && tracks.list(v).audio.length === r.audio.length && tracks.enableAudio(v, at)) {
+              streamEvent('sound', { detail: (r.audio[at].lang || 'und') + '.' + r.audio[at].pid + '.auto' });
+            }
           });
         }
         return streamEvent('tracks', { audio: l.audio.length, text: l.text.length, listed: v.audioTracks ? 'yes' : 'no' });
@@ -463,6 +531,7 @@
       tvStream.audioPick = sa.audio[next].pid;
       sa.chosen = tvStream.audioPick;
       tracks.setAudioPref(next === 0 ? '' : list[next].lang);
+      tracks.setChannelSound(it.pl + ':' + it.key, sa.audio[next]);
       streamEvent('sound', { detail: (list[next].lang || 'und') + '.' + tvStream.audioPick });
       var cb = tvStream.onState;
       clearInterval(tvStream.watch);
@@ -708,7 +777,10 @@
       var it = tvStream.item;
       var say = function (s, d) { if (gen === tvStream.gen && tvStream.onState) tvStream.onState(s, d); };
       // The sound track picked in this visit, else the language chosen last (a tuner's channel, lib/iptv-tsaudio).
-      var sound = tvStream.audioPick ? '&audio=' + tvStream.audioPick : tracks.preferredAudio() ? '&lang=' + encodeURIComponent(tracks.preferredAudio()) : '';
+      // Then the track chosen for this channel before. Not the one with the most channels: Home's player refuses E-AC-3.
+      var kept = tracks.channelSound(it.pl + ':' + it.key);
+      var sound = tvStream.audioPick ? '&audio=' + tvStream.audioPick : kept && kept.pid ? '&audio=' + kept.pid :
+        tracks.preferredAudio() ? '&lang=' + encodeURIComponent(tracks.preferredAudio()) : '';
       deps.getJson('/api/iptv/stream?pl=' + encodeURIComponent(it.pl) + '&key=' + encodeURIComponent(it.key) + (tvStream.full ? '&full=1' : '') + (tvStream.as ? '&as=' + tvStream.as : '') + (tvStream.tries ? '&retry=1' : '') + sound, function (r, status, no) {
         if (gen !== tvStream.gen) return;
         // no: a refusal's body, for its reason.
@@ -1396,7 +1468,14 @@
         }
         return l;
       },
-      selectAudio: function (i) { return tvStream.serverTracks ? selectServerAudio(i) : tracks.selectAudio(deps.videoEl(), i); },
+      selectAudio: function (i) {
+        if (tvStream.serverTracks) return selectServerAudio(i);
+        var it = tvStream.item, chId = it ? it.pl + ':' + it.key : '', listed = relayAudio[chId];
+        if (!tracks.selectAudio(deps.videoEl(), i)) return false;
+        // Through the relay: the track kept for the channel, by the relay's list in the same order.
+        if (listed && listed[i] && tracks.list(deps.videoEl()).audio.length === listed.length) tracks.setChannelSound(chId, listed[i]);
+        return true;
+      },
       selectText: function (i) { return tvStream.serverTracks ? selectServerText(i) : tracks.selectText(deps.videoEl(), i); },
       open: openTvStream,
       stop: stopTvStream,
@@ -1411,7 +1490,8 @@
     create: createHomeIptvPlayer,
     bufferedAhead: bufferedAhead,
     createCushionMemo: createCushionMemo,
-    createTracks: createTracks
+    createTracks: createTracks,
+    chooseSound: chooseSound
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   /** @type {any} */ (root).TVWebHomeIptv = api;

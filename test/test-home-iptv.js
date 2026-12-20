@@ -76,6 +76,31 @@ var mockStorage = {
   console.log('  \u2713 sound and subtitle tracks are chosen from a list, and the languages chosen carry to the next stream');
 })();
 
+// The sound track a channel starts with: the one kept for it, else the most channels in the language.
+(function () {
+  var choose = homeIptv.chooseSound;
+  var deu = { pid: 101, lang: 'deu', codec: 'AAC' }, deu51 = { pid: 102, lang: 'deu', codec: 'E-AC-3' };
+  var eng51 = { pid: 103, lang: 'eng', codec: 'AC-3' }, ad = { pid: 104, lang: 'deu', codec: 'E-AC-3', ad: true };
+  assert.strictEqual(choose([deu, deu51, eng51], {}, null, ''), 1, 'Dolby in the channel\'s first language before stereo AAC');
+  assert.strictEqual(choose([deu, deu51], { 101: '2.0', 102: '2.0' }, null, ''), 0, 'Dolby in stereo is no better: the first stays');
+  assert.strictEqual(choose([deu, eng51], {}, null, 'deu'), 0, 'not another language for more channels');
+  assert.strictEqual(choose([deu, eng51], {}, null, ''), 0, 'one track in the language: the stream\'s own');
+  assert.strictEqual(choose([eng51, deu, deu51], {}, null, 'deu'), 2, 'the language chosen last');
+  assert.strictEqual(choose([deu, ad], {}, null, ''), -1, 'never audio description by itself');
+  assert.strictEqual(choose([deu, deu51, eng51], {}, { pid: 103, lang: 'eng', codec: 'AC-3' }, 'deu'), 2, 'the track kept for the channel first');
+  assert.strictEqual(choose([deu, deu51, { pid: 203, lang: 'eng', codec: 'AC-3' }], {}, { pid: 103, lang: 'eng', codec: 'AC-3' }, ''), 2,
+    'by language and format where its PID changed');
+  var store = {}, st = { getItem: function (k) { return store[k] || null; }, setItem: function (k, v) { store[k] = String(v); } };
+  var tr = homeIptv.createTracks(st);
+  tr.setChannelSound('pl:x1', eng51);
+  assert.deepEqual(homeIptv.createTracks(st).channelSound('pl:x1'), { pid: 103, lang: 'eng', codec: 'AC-3' }, 'kept on the TV');
+  assert.strictEqual(tr.channelSound('pl:x2'), null);
+  for (var n = 0; n < 305; n++) tr.setChannelSound('pl:n' + n, deu);
+  assert.strictEqual(tr.channelSound('pl:x1'), null, 'the oldest go past 300');
+  assert.ok(tr.channelSound('pl:n304'));
+  console.log('  \u2713 a channel starts with the track kept for it, else the one with the most channels in its language');
+})();
+
 var memo = homeIptv.createCushionMemo(mockStorage, { saveDelayMs: 5 });
 assert.strictEqual(memo.prebuffer('pl1'), 2, 'learning provider starts at 2 s');
 memo.started('pl1'); memo.started('pl1'); memo.started('pl1');
