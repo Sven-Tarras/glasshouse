@@ -3434,6 +3434,8 @@ html[lang="vi"] #srcTitle,html[lang="vi"] #plMode,html[lang="vi"] #pvMode,html[l
 
   // Medium or Large beside the clock; in the tile, the tile sets its size.
   function previewSizeClass() {
+    // The guide opened from the player has a size of its own (.pinned, home-iptv.css).
+    if (iptv.guide.open && iptv.guide.pin) return '';
     if (!layout || layout.livePreview !== true || layout.previewInTile === true) return '';
     return layout.previewSize === 'medium' ? ' pv-medium' : layout.previewSize === 'large' ? ' pv-large' : '';
   }
@@ -3555,7 +3557,7 @@ html[lang="vi"] #srcTitle,html[lang="vi"] #plMode,html[lang="vi"] #pvMode,html[l
       (layout && layout.view === 'alternative' ? ' alternative' : '') + (layout && layout.showAppLabels === false ? ' no-app-labels' : '') +
       (cardsOn() ? ' cards' : '') + (layout && layout.focusPulse === true ? ' pulse' : '') +
       (iptv.player.open ? ' playing' : '') + (iptv.adder.open ? ' adding' : '') +
-      (iptv.guide.open ? ' guiding' : '') + previewSizeClass() +
+      (iptv.guide.open ? ' guiding' : '') + (iptv.guide.open && iptv.guide.pin ? ' pinned' : '') + previewSizeClass() +
       (newsShown ? ' has-news' : '') + snowClass();
     // Home Assistant's media player shows IPTV while the guide or a player is up: told at once, not at the next heartbeat.
     var iptvUp = !!(iptv.player.open || iptv.guide.open);

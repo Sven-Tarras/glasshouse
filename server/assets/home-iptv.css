@@ -130,6 +130,11 @@
    channel. The playlist's groups are its tabs; the amber line is now. */
 #guide{position:absolute;left:0;right:0;top:282px;bottom:0;padding:0 112px;background:#000;display:none}
 .guiding #guide{display:block}
+/* Opened from the player (Left), the channel playing on in a larger preview; the grid starts lower to leave it room. */
+.pinned #now{height:300px}
+.pinned #now #preview:not(.full){width:512px;height:288px}
+.pinned #preview:not(.full) #pvNote{line-height:288px}
+.pinned #guide{top:320px}
 .guiding #rows,.guiding #rail{visibility:hidden}
 /* Positioned: its tabs' offsetLeft, which keeps the chosen one in view, counts from here, not from #guide's padding. */
 #gTabs{position:relative;display:-webkit-flex;display:flex;-webkit-align-items:flex-end;align-items:flex-end;height:58px;border-bottom:1px solid #2a2825;white-space:nowrap;overflow:hidden}

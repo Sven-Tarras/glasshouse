@@ -2503,6 +2503,15 @@
         return renderGuide();
       }
       var it = guide.list[guide.row];
+      // Opened from the player, Left and Right go through the tabs, on the channel playing where a tab has it: hours on are for the guide opened from Home.
+      if (guide.pin && (k === KEY.left || k === KEY.right) && guide.groups.length > 1) {
+        guideSetGroup((guide.group + (k === KEY.left ? -1 : 1) + guide.groups.length) % guide.groups.length);
+        guide.tabs = false;
+        var pinRow = indexIn(guide.list, guide.pin.id);
+        if (pinRow !== -1) { guide.row = pinRow; guide.top = Math.max(0, pinRow - Math.floor(guideRowsShown() / 2)); }
+        navTick();
+        return renderGuide();
+      }
       if (onRecTab() && !guide.tabs) return recKey(k);
       if (guide.tabs) {
         if (k === KEY.left || k === KEY.right) {
