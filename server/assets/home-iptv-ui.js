@@ -283,10 +283,59 @@
     var lease = iptvPlayer.lease;
     var streamEvent = iptvPlayer.streamEvent;
 
+    /*
+     * What the relay read of the stream playing (lib/iptv-tsaudio StreamInfo):
+     * its video codec, frame rate, bitrate and each sound track's channels,
+     * asked for again at most every RELAY_INFO_MS while the band is drawn.
+     */
+    var RELAY_INFO_MS = 3000;
+    var relayInfo = { item: null, at: 0, data: null };
+    function readRelayInfo() {
+      var it = tvStream.item;
+      if (!it || player.catchup || !(tvStream.serverTracks || tvStream.nativeRelay)) return null;
+      if (relayInfo.item !== it) relayInfo = { item: it, at: 0, data: null };
+      if (Date.now() - relayInfo.at >= RELAY_INFO_MS) {
+        relayInfo.at = Date.now();
+        var asked = relayInfo;
+        getJson('/api/iptv/tracks?pl=' + encodeURIComponent(it.pl) + '&key=' + encodeURIComponent(it.key), function (r) {
+          if (asked !== relayInfo || !r || !r.ok || !r.info) return;
+          var had = !!asked.data;
+          asked.data = r;
+          if (!had && player.open && /\bband\b/.test($('player').className)) renderBand();
+        });
+      }
+      return relayInfo.data;
+    }
+    // The sound track playing: the one chosen, else the one the TV's player has on where it lists the same tracks, else the first.
+    function relaySound(r, v) {
+      var audio = r.audio || [], i;
+      for (i = 0; i < audio.length; i++) if (audio[i].pid === r.chosen) return audio[i];
+      var listed = v.audioTracks;
+      if (listed && listed.length === audio.length) for (i = 0; i < listed.length; i++) if (listed[i].enabled) return audio[i];
+      for (i = 0; i < audio.length; i++) if (!audio[i].ad) return audio[i];
+      return audio[0] || null;
+    }
+    function relayDetails(v) {
+      var r = readRelayInfo(), out = [];
+      if (!r) return out;
+      var info = r.info;
+      if (info.video) out.push(info.video);
+      if (info.fps) out.push(t('home.tv.fps', '{n} fps', { n: String(info.fps) }));
+      var a = relaySound(r, v);
+      if (a && a.codec) out.push(a.codec + (info.layouts && info.layouts[a.pid] ? ' ' + info.layouts[a.pid] : ''));
+      if (info.kbps) out.push(t('home.tv.mbps', '{n} Mbit/s', { n: (info.kbps / 1000).toFixed(1) }));
+      return out;
+    }
+
     function formatText() {
       var v = $('pvVideo'), out = [];
       if (v.videoWidth && v.videoHeight) out.push(t('home.plate.sizeOnly', '{width} × {height}', { width: v.videoWidth, height: v.videoHeight }));
-      else if (tvStream.radio) {
+      if (!tvStream.radio) out = out.concat(relayDetails(v));
+      if (out.length) {
+        if (tvStream.format) out.push(tvStream.output === 'transcode' ? outputLabel('transcode') : tvStream.format);
+        return out;
+      }
+      if (tvStream.radio) {
         // A radio station: its sound format and bitrate, where known. How it is
         // carried (HLS or MPEG-TS) says nothing about the sound, so it is left out.
         if (tvStream.codec) out.push(tvStream.codec.toUpperCase());

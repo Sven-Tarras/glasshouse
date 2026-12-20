@@ -294,4 +294,43 @@ assert.equal(starts[0], 900000);
 assert.ok(starts.every(function (x, n) { return x === 900000 + n * 3600; }), 'one every 40 ms');
 assert.equal(starts[starts.length - 1], 900000 + 20 * 2160 + 18000 - (900000 + 20 * 2160 + 18000 - 900000) % 3600, 'up to 0.2 s past the last sound');
 
+// StreamInfo: the video's codec and frame rate from its DTS, each sound track's channels from its first frame.
+var infoPmt = section(PMT, [0x02, 0, 0, 0, 1, 0xc1, 0, 0, 0xe0 | (VIDEO >> 8), VIDEO & 0xff, 0xf0, 0]
+  .concat(es(0x24, VIDEO, [])).concat(es(0x0f, POL, lang('deu'))).concat(es(0x06, ORG, lang('deu').concat([0x7a, 1, 0]))));
+function soundFrame(pid, cc, frame) {
+  var b = pesStart(pid, cc, 900000, 0);
+  for (var i = 0; i < frame.length; i++) b[18 + i] = frame[i];
+  return b;
+}
+// A video PES with a PTS and a DTS: the DTS steps 3600 (25 a second), the PTS out of order as B-frames have it.
+function videoPes(cc, dts, pts) {
+  var b = blank();
+  header(b, VIDEO, true, cc);
+  function stamp(mark, v) { return [mark | ((v / 536870912) & 0x0e) | 1, (v >> 22) & 0xff, ((v >> 14) & 0xfe) | 1, (v >> 7) & 0xff, ((v << 1) & 0xfe) | 1]; }
+  var head = [0, 0, 1, 0xe0, 0, 0, 0x80, 0xc0, 10].concat(stamp(0x30, pts)).concat(stamp(0x10, dts));
+  for (var i = 0; i < head.length; i++) b[4 + i] = head[i];
+  return b;
+}
+var infoTs = new tsaudio.TsAudio(null), info = new tsaudio.StreamInfo(infoTs);
+infoTs.onPacket = function (p, pid) { info.packet(p, pid); };
+var infoParts = [PAT, infoPmt,
+  // AAC (ADTS), channel configuration 2.
+  soundFrame(POL, 0, [0xff, 0xf1, 0x50, 0x80, 0x00, 0x1f, 0xfc]),
+  // E-AC-3 (bsid 16), acmod 7 with the LFE: 5.1.
+  soundFrame(ORG, 0, [0x0b, 0x77, 0x00, 0xff, 0x3f, 0x80, 0x00])];
+var order = [1, 4, 2, 3, 7, 5, 6, 10, 8, 9];
+for (var f = 0; f < order.length; f++) infoParts.push(videoPes(f, 900000 + f * 3600, 900000 + order[f] * 3600));
+infoTs.feed(Buffer.concat(infoParts));
+var summary = info.summary();
+assert.equal(summary.video, 'HEVC', 'the video codec from the PMT');
+assert.equal(summary.fps, 25, '25 frames a second from the DTS');
+assert.equal(summary.layouts[POL], '2.0', 'AAC in stereo');
+assert.equal(summary.layouts[ORG], '5.1', 'E-AC-3 in 5.1');
+
+// AC-3 (bsid 8), acmod 7: after it cmixlev and surmixlev, then lfeon.
+var ac3Ts = new tsaudio.TsAudio(null), ac3 = new tsaudio.StreamInfo(ac3Ts);
+ac3Ts.onPacket = function (p, pid) { ac3.packet(p, pid); };
+ac3Ts.feed(Buffer.concat([PAT, infoPmt, soundFrame(ORG, 0, [0x0b, 0x77, 0, 0, 0x1c, 0x40, 0xe1, 0x00])]));
+assert.equal(ac3.summary().layouts[ORG], '5.1', 'AC-3 3/2 with the LFE');
+
 console.log('ALL test-iptv-tsaudio.js assertions passed!\n');

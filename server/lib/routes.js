@@ -2053,11 +2053,11 @@ function handleIptvRoute(req, res, u, pathname) {
       }, qs.as === 'hls' || qs.as === 'ts' || qs.as === 'transcode' ? qs.as : '', { audio: qs.audio, lang: qs.lang }, qs.retry === '1');
     }
     if (pathname === '/api/iptv/tracks') {
-      // A tuner channel's sound tracks, as the relay read them: { audio: [{ pid, lang, codec, ad }], chosen }.
+      // A tuner channel's sound tracks, as the relay read them: { audio: [{ pid, lang, codec, ad }], chosen, info: { video, fps, kbps, layouts } }.
       if (!fromTV(req)) return send(res, 403, JSON.stringify({ ok: false, error: 'forbidden' }));
       var tracks = iptvModule.tracks(String(qs.pl || ''), String(qs.key || ''));
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      return res.end(JSON.stringify(tracks ? { ok: true, audio: tracks.audio, chosen: tracks.chosen, text: tracks.text || [] } : { ok: false, error: 'not-yet' }));
+      return res.end(JSON.stringify(tracks ? { ok: true, audio: tracks.audio, chosen: tracks.chosen, text: tracks.text || [], info: tracks.info } : { ok: false, error: 'not-yet' }));
     }
     if (pathname === '/api/iptv/subs') {
       // A tuner channel's teletext subtitles after since, with the relay's clock (lib/iptv-teletext).

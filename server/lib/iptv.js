@@ -46,6 +46,7 @@ var iptvRecordings = require('./iptv-recordings');
 var radioSound = require('./iptv-radiosound');
 var Splice = require('./iptv-splice').Splice;
 var TsAudio = require('./iptv-tsaudio').TsAudio;
+var StreamInfo = require('./iptv-tsaudio').StreamInfo;
 var RadioMux = require('./iptv-tsaudio').RadioMux;
 var TS_NULLS = require('./iptv-tsaudio').NULLS;
 /*
@@ -2367,7 +2368,7 @@ var tunerBusy = null;
 var soundTracks = {};
 function tracksOf(id, key) {
   var t = soundTracks[id + ':' + key];
-  return t ? { audio: t.audio, chosen: t.chosen, text: t.text } : null;
+  return t ? { audio: t.audio, chosen: t.chosen, text: t.text, info: t.info ? t.info.summary() : null } : null;
 }
 
 /*
@@ -2384,16 +2385,17 @@ var subtitleReaders = {};
 var relayRuns = 0;
 function relayTracks(at, sound) {
   // run: this relay's own, as its cues are counted from 1 again.
-  var reader = { tele: null, base: -1, latest: -1, run: ++relayRuns, tracks: null };
+  var reader = { tele: null, base: -1, latest: -1, run: ++relayRuns, tracks: null, info: new StreamInfo(sound) };
   (subtitleReaders[at] = subtitleReaders[at] || []).push(reader);
   sound.onTracks = function (tracks, chosen, subs) {
-    reader.tracks = { run: reader.run, audio: tracks, chosen: chosen, text: subs.map(function (x) {
+    reader.tracks = { run: reader.run, info: reader.info, audio: tracks, chosen: chosen, text: subs.map(function (x) {
       return { page: String(x.magazine) + (x.page < 16 ? '0' : '') + x.page.toString(16).toUpperCase(), lang: x.lang, hoh: x.hoh };
     }) };
     soundTracks[at] = reader.tracks;
     if (subs.length && !reader.tele) reader.tele = new Teletext(subs);
   };
   sound.onPacket = function (p, pid) {
+    reader.info.packet(p, pid);
     if (reader.tele) reader.tele.packet(p, pid);
     if (pid !== sound.videoPid || !(p[1] & 0x40)) return;
     var pts = pesPts(p);
