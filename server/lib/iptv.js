@@ -3484,7 +3484,7 @@ function seriesInfo(id, series, cb) {
   interactive('seriesinfo', id, { id: series }, function (err, doc) {
     if (err) return cb({ ok: false, error: err.code });
     var at = vod.seriesProgress(id, series);
-    cb({ ok: true, info: doc.info, seasons: doc.seasons, last: at.last, eps: at.eps });
+    cb({ ok: true, info: doc.info, seasons: doc.seasons, last: at.last, eps: at.eps, done: at.done });
   });
 }
 

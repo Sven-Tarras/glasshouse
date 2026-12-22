@@ -5637,7 +5637,12 @@ async function visitSeries(browser, base, problems) {
     if (!over || over.pos !== 6000 || !over.next || over.next.id !== '201') fail('the end of the episode was not told: ' + JSON.stringify(over));
     await key(13);
     await plays('series/201', 'OK on the next episode');
+    if (over && over.newest) fail('an episode in the middle was told as the latest');
     await key(461); await focus('Season 2 Part 2-1', 'Back to the episodes');
+    await key(34); await key(40); await focus('Season 2 Part 2-12', 'the last episode');
+    await key(404);
+    if (!await waitUntil(page, () => saved.some(b => b.seen === true && b.newest === true && b.episode.id === '212'))) fail('the last episode was not told as the latest');
+    await key(37); await key(39); await focus('Season 2 Part 2-1', 'the first not watched');
     await key(404);
     if (!await waitUntil(page, () => saved.some(b => b.seen === true && b.episode.id === '201'))) fail('Green did not mark the episode');
     await key(403);

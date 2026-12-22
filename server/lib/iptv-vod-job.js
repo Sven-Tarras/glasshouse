@@ -343,7 +343,7 @@ function episodeName(raw) {
 
 /*
  * get_series_info's answer: { info, seasons: [{ s, episodes: [{ id, e: number,
- * x: extension, n: name, plot, secs, p: picture }] }] }, in order, with the
+ * x: extension, n: name, plot, secs, p: picture, a: when added }] }] }, in order, with the
  * specials (season 0) last. Panels give the episodes by season, as an object
  * or, where the seasons count from 0, an array.
  */
@@ -361,6 +361,7 @@ function episodesOf(doc) {
       if (plot) ep.plot = plot;
       if (picture) ep.p = picture;
       if (secs) ep.secs = secs;
+      if (parseInt(raw.added, 10) > 0) ep.a = parseInt(raw.added, 10);
       (seasons[s] = seasons[s] || []).push(ep);
       total++;
     });

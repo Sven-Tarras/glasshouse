@@ -116,9 +116,11 @@ function keepTile(kept, f) {
  * e: number }, pos, dur, next: the episode after it, if any }. An episode
  * finished puts the next one up to be continued. seen (true or false) marks
  * one without playing it, and forget takes the series off "Continue watching"
- * but keeps its ticks.
+ * but keeps its ticks. newest: it is the series' latest episode, so that once
+ * watched the series is no news until it changes again (caughtUp).
  *
- * Kept as { ...tile, last: the episode to go on with, eps: { id: [pos, dur] } }.
+ * Kept as { ...tile, last: the episode to go on with, eps: { id: [pos, dur] },
+ * done: when its latest episode was watched (s) }.
  */
 function setEpisode(body) {
   var f = body.series, all = watched('series'), pos = Math.floor(+body.pos), dur = Math.floor(+body.dur || 0);
@@ -140,6 +142,9 @@ function setEpisode(body) {
   var kept = /** @type {any} */ ({ id: String(f.id), pl: body.pl, n: clean(f.n, 120), c: clean(f.c, 20), at: nowMs(), eps: had && had.eps || {} });
   keepTile(kept, f);
   if (had && had.last) kept.last = had.last;
+  if (had && had.done) kept.done = had.done;
+  if (body.newest === true && ended) kept.done = Math.floor(nowMs() / 1000);
+  else if (body.newest === true && marking) delete kept.done;
   if (ended) kept.eps[ep.id] = [SEEN, dur];
   else if (marking || pos < STARTED_S) delete kept.eps[ep.id];
   else kept.eps[ep.id] = [pos, dur];
@@ -161,7 +166,7 @@ function episodeOf(e) {
 // What is known of one series: { last, eps }, for its page.
 function seriesProgress(pl, id) {
   var s = watched('series')[pl + ':' + id];
-  return { last: s && s.last || null, eps: s && s.eps || {} };
+  return { last: s && s.last || null, eps: s && s.eps || {}, done: s && s.done || 0 };
 }
 
 // A series' tile with the episode to go on with, and how far it was.
@@ -242,9 +247,14 @@ function favouriteTiles(kind, hasPlaylist, gone) {
     .sort(function (a, b) { return (b.a || 0) - (a.a || 0) || (a.n < b.n ? -1 : 1); })
     .map(function (f) { return withPlaylist(kind, [copyOf(f)], f.pl)[0]; });
 }
+// Whether the latest episode was watched since the series last changed.
+function caughtUp(pl, f) {
+  var s = watched('series')[pl + ':' + f.id];
+  return !!(s && s.done && s.done >= (f.a || 0));
+}
 // The favourites changed lately, a series by a new episode.
 function favouriteNews(kind, hasPlaylist) {
-  return favouriteTiles(kind, hasPlaylist).filter(function (f) { return f.a > nowMs() / 1000 - NEWS_S; });
+  return favouriteTiles(kind, hasPlaylist).filter(function (f) { return f.a > nowMs() / 1000 - NEWS_S && !(kind === 'series' && caughtUp(f.pl, f)); });
 }
 function copyOf(f) { var out = {}; Object.keys(f).forEach(function (k) { out[k] = f[k]; }); return out; }
 
@@ -297,6 +307,7 @@ function page(kind, dir, index, choices, notNew, pl, cat, n) {
       news.forEach(function (f) { has[f.id] = true; });
     }
     var others = (fresh && fresh.items || []).filter(function (f) {
+      if (kind === 'series' && cat === 'new' && caughtUp(pl, f)) return false;
       return !has[f.id] && ((!hidden[f.c] && !notNew[f.c]) || (cat === 'new' && isFavourite(kind, pl, f.id)));
     });
     return { ok: true, items: news.concat(withPlaylist(kind, others, pl)).slice(0, NEW_SHOWN) };

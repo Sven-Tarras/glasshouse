@@ -186,7 +186,7 @@ function series(id) {
   at({ episode: one, next: two, pos: 2390, dur: 2400 });
   assert.deepEqual(going(), [['40', '502', 0]], 'the next episode is up');
   iptv.seriesInfo(id, '40', function (r) {
-    assert.deepEqual(r, { ok: true, info: { plot: 'Of tides.' }, seasons: [{ s: 1, episodes: [{ id: '501', e: 1, x: 'mkv', n: 'Ebb' }, { id: '502', e: 2, x: 'mkv' }] }], last: two, eps: { 501: [-1, 2400] } });
+    assert.deepEqual(r, { ok: true, info: { plot: 'Of tides.' }, seasons: [{ s: 1, episodes: [{ id: '501', e: 1, x: 'mkv', n: 'Ebb' }, { id: '502', e: 2, x: 'mkv' }] }], last: two, eps: { 501: [-1, 2400] }, done: 0 });
     at({ episode: two, pos: 2390, dur: 2400 });
     assert.deepEqual(going(), [], 'watched to the last episode');
     at({ episode: one, next: two, seen: false });
@@ -231,6 +231,13 @@ function favourites(id) {
         read2(function () {
           assert.deepEqual(ids('first').slice(0, 3), ['60', '9', '55'], 'those not seen before lead, whatever their id');
           assert.deepEqual(iptv.vod('series', true).episodes.map(function (f) { return f.id; }), ['41'], 'only the favourites\' new episodes');
+          var ebb = { id: '700', s: 1, e: 1 }, later = { id: '41', n: 'Later Tides', c: '7' };
+          iptv.setVodProgress({ pl: id, series: later, episode: { id: '699', s: 1, e: 0 }, next: ebb, seen: true });
+          assert.strictEqual(iptv.vod('series', true).episodes.length, 1, 'an older episode watched changes nothing');
+          iptv.setVodProgress({ pl: id, series: later, episode: ebb, pos: 2300, dur: 2400, newest: true });
+          assert.deepEqual([iptv.vod('series', true).episodes.length, ids('new').indexOf('41')], [0, -1], 'its latest episode watched past 95 %, a series is no news');
+          iptv.setVodProgress({ pl: id, series: later, episode: ebb, seen: false, newest: true });
+          assert.strictEqual(iptv.vod('series', true).episodes.length, 1, 'and is again with the mark taken off');
           assert.deepEqual(ids('new').slice(0, 2), ['41', '60'], 'a favourite changed lately leads the new ones');
           iptv.setVodFavourite({ kind: 'series', pl: id, id: '40', on: false }, function () {
             assert.deepEqual(iptv.vod('series', true).favourites.map(function (f) { return f.n; }), ['Later Tides'], 'a favourite follows the list');

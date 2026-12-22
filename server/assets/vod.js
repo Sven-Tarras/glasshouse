@@ -559,6 +559,11 @@
       if (!f.p) picture($('sPoster'), r.info.poster);
       seriesNote(r.seasons.length ? '' : t('home.series.none', 'This series has no episodes yet.'));
       if (mine.last) goToEpisode(mine.last.id);
+      // Watched before that was noted, or added to the list since: no news any more.
+      latestEpisodes().forEach(function (l) {
+        var seen = r.eps[l.ep.id];
+        if (!r.done && seen && seen[0] < 0) sendEpisode({ id: l.ep.id, s: l.s, e: l.ep.e }, { seen: true, dur: seen[1] });
+      });
       renderSeries();
     });
   }
@@ -584,6 +589,17 @@
     });
     var other = found === -1 ? null : all[found + by];
     return other && !!other.s === !!all[found].s ? other : null;
+  }
+  // What counts as the series' latest episode: the last of its last season, and the one the provider added last.
+  function latestEpisodes() {
+    var last = null, added = null;
+    series.seasons.forEach(function (season) {
+      season.episodes.forEach(function (ep) {
+        if (season.s) last = { s: season.s, ep: ep };
+        if (ep.a && (!added || ep.a >= added.ep.a)) added = { s: season.s, ep: ep };
+      });
+    });
+    return [last, added].filter(Boolean);
   }
   function renderSeries() {
     var box = $('seasons'), list = $('episodes'), eps = episodes(), top = Math.max(0, Math.min(series.at - 2, eps.length - EPISODES));
@@ -652,14 +668,24 @@
     body.series = { id: f.id, n: f.n, c: f.c, y: f.y, r: f.r, p: f.p };
     body.episode = episode;
     if (after) body.next = after;
+    body.newest = latestEpisodes().some(function (l) { return l.ep.id === episode.id; });
     post('/api/iptv/vod/progress', body);
     var marking = typeof body.seen === 'boolean', over = marking ? body.seen : body.dur > 0 && body.pos >= body.dur * 0.95;
+    if (over && body.newest) dropNews(f);
     if (over) series.eps[episode.id] = [-1, body.dur || 0];
     else if (marking || body.pos < 60) delete series.eps[episode.id];
     else series.eps[episode.id] = [Math.floor(body.pos), body.dur];
     if (!marking && body.pos < 60 && !going) return;
     if (!marking || going) series.last = !over ? episode : after;
     at.stale = true;
+  }
+  // Its latest episode watched, a series goes from the rows of new episodes.
+  function dropNews(f) {
+    rows.forEach(function (r) {
+      if (r.cat !== 'new' && r.cat !== 'episodes') return;
+      r.items = r.items.filter(function (x) { return x.id !== f.id || x.pl !== f.pl; });
+      r.col = Math.max(0, Math.min(r.col, r.items.length - 1));
+    });
   }
   function seriesKey(k) {
     var eps = episodes(), ep = eps[series.at];
