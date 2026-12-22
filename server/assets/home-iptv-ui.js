@@ -615,12 +615,15 @@
     // different channels, and so are "Sky Sport UHD #2" and "Sky Sport 2".
     // A channel showing a programme guide ("*** DYN Programm Guide ***") is never a copy: each shows what its own
     // section carries. The words are lib/iptv-worker's (SEPARATOR_CHANNEL). For the same reason a numbered event
-    // channel ("DYN Event 1") is a copy only within its group: "DYN" and "DYN (Backup)" number different matches.
+    // channel ("DYN Event 1"), and every channel of the groups EVENT_GROUP names, is a copy only within its group:
+    // "DYN" and "DYN (Backup)", "DAZN Event" and "DAZN Event Backup" carry different matches under one name.
     var GUIDE_CHANNEL = /(^|[^a-z0-9\u00e4\u00f6\u00fc])(guide|program|epg|\u00fcbersicht|uebersicht|schedule)/i;
     var EVENT_CHANNEL = /(^|[^a-z0-9])events?\s*#?\s*\d/i;
+    var EVENT_GROUP = /(^|[^a-z0-9])(dyn(?![a-z0-9])|dazn(?![a-z0-9]).*(event|backup))/i;
     function variantKeyOf(it) {
       if (GUIDE_CHANNEL.test(it.name || '')) return 'guide ' + it.id;
-      var section = EVENT_CHANNEL.test(it.name || '') ? 'event ' + (it.group || '') + ' ' : '';
+      var ownGroup = EVENT_CHANNEL.test(it.name || '') || EVENT_GROUP.test(it.group || '');
+      var section = ownGroup ? 'event ' + (it.group || '') + ' ' : '';
       return section + String(it.name || '').toLowerCase()
         .replace(/(\S)\+(?=\s+tv\b)/g, '$1')
         .replace(/\bserien\b/g, 'serie')
