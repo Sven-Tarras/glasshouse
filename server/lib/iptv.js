@@ -99,7 +99,8 @@ var MEMORY_BACKOFF_MS = 60000;
 var DISK_SPARE = 50 * MB;
 var MIN_JOB_DISK = 20 * MB;
 var WALL_MS = { playlist: 10 * MINUTE, guide: 20 * MINUTE, epg: 5 * MINUTE, select: 10 * MINUTE, nownext: 2 * MINUTE,
-  browse: 30000, search: 30000, vod: 15 * MINUTE, vodsearch: 30000, vodinfo: 30000 };
+  browse: 30000, search: 30000, vod: 15 * MINUTE, series: 15 * MINUTE,
+  vodsearch: 30000, vodinfo: 30000, seriesinfo: 60000 };
 var GUIDE_EVERY_MS = 6 * HOUR;
 // New logos a select job the owner is waiting on fetches; the worker's own batch otherwise.
 var USER_SELECT_LOGOS = 12;
@@ -139,7 +140,9 @@ var selection = lineupLib.empty();
 var current = {};
 // Published files, read once each and kept: meta, added, nownext per playlist;
 // groups when first asked for.
-var cache = { meta: {}, added: {}, nownext: {}, groups: {}, vod: {} };
+// The job types that read an Xtream account's films and series, each with its own pointer, state and switch.
+var VOD_KINDS = ['vod', 'series'];
+var cache = { meta: {}, added: {}, nownext: {}, groups: {}, vod: {}, series: {} };
 // The lineup worked out from the selection and the published files, until either changes.
 var lineupCache = null;
 // When each playlist's select job last started: one fetching more logos waits a while.
@@ -243,7 +246,10 @@ function loadState() {
   if (c && c.timeshift === true) config.timeshift = true;
   if (c && c.tvPlayer === true) config.tvPlayer = true;
   if (c && c.tsFirst === true) config.tsFirst = true;
-  if (c && c.vod && typeof c.vod === 'object') config.vod = { on: c.vod.on === true, hidden: c.vod.hidden && typeof c.vod.hidden === 'object' ? c.vod.hidden : {} };
+  VOD_KINDS.forEach(function (kind) {
+    var v = c && c[kind];
+    if (v && typeof v === 'object') config[kind] = { on: v.on === true, hidden: v.hidden && typeof v.hidden === 'object' ? v.hidden : {}, notNew: v.notNew && typeof v.notNew === 'object' ? v.notNew : {} };
+  });
   if (c && typeof c.lastChannel === 'string' && c.lastChannel.length <= 200) config.lastChannel = c.lastChannel;
   if (c && typeof c.recordLead === 'number' && c.recordLead >= 0 && c.recordLead <= 15) config.recordLead = Math.floor(c.recordLead);
   if (c && typeof c.recordTail === 'number' && c.recordTail >= 0 && c.recordTail <= 60) config.recordTail = Math.floor(c.recordTail);
@@ -252,7 +258,7 @@ function loadState() {
   if (c && c.pin && typeof c.pin.salt === 'string' && /^[0-9a-f]{64}$/.test(String(c.pin.hash))) config.pin = { salt: c.pin.salt, hash: c.pin.hash };
   selection = lineupLib.normalise(readSmall(file('selection.json'), 4 * MB));
   current = {};
-  cache = { meta: {}, added: {}, nownext: {}, groups: {}, vod: {} };
+  cache = { meta: {}, added: {}, nownext: {}, groups: {}, vod: {}, series: {} };
   lineupCache = null;
   config.playlists.forEach(function (p) { loadCurrent(p.id); });
   /*
@@ -270,7 +276,7 @@ function loadState() {
 
 function loadCurrent(id) {
   var c = readSmall(path.join(plDir(id), 'current.json'), 4096) || {};
-  current[id] = { snap: safeName(c.snap), sel: safeName(c.sel), guide: safeName(c.guide), nownext: safeName(c.nownext), vod: safeName(c.vod),
+  current[id] = { snap: safeName(c.snap), sel: safeName(c.sel), guide: safeName(c.guide), nownext: safeName(c.nownext), vod: safeName(c.vod), series: safeName(c.series),
     selGeneration: typeof c.selGeneration === 'number' ? c.selGeneration : -1 };
   refreshCache(id);
 }
@@ -300,7 +306,7 @@ function refreshCache(id) {
   var nn = cur.nownext ? path.join(plDir(id), cur.nownext, 'nownext.json') : cur.guide ? path.join(plDir(id), cur.guide, 'nownext.json') : null;
   cache.nownext[id] = nn ? readSmall(nn, NOWNEXT_MAX) : null;
   if (cache.groups[id] && cache.groups[id].snap !== cur.snap) delete cache.groups[id];
-  cache.vod[id] = cur.vod ? readSmall(path.join(plDir(id), cur.vod, 'index.json'), 512 * 1024) : null;
+  VOD_KINDS.forEach(function (kind) { cache[kind][id] = cur[kind] ? readSmall(path.join(plDir(id), cur[kind], 'index.json'), 512 * 1024) : null; });
   lineupChanged();
 }
 
@@ -655,14 +661,14 @@ function makeJob(type, p) {
   var cur = current[p.id] || {};
   var job = { type: type, pl: p.id, generation: p.generation, ua: 'Glasshouse/' + version, clients: clientsFn(),
     rssLimit: BUDGET.background };
-  var prefix = { playlist: 'snap', select: 'sel', guide: 'guide', epg: 'guide', nownext: 'nn', vod: 'vod' }[type];
+  var prefix = { playlist: 'snap', select: 'sel', guide: 'guide', epg: 'guide', nownext: 'nn', vod: 'vod', series: 'series' }[type];
   job.name = prefix + '-' + p.generation + '-' + stamp();
   job.tmp = path.join(plDir(p.id), job.name);
   if (type === 'playlist') {
     job.source = sourceOf(p);
     job.prev = cur.snap ? path.join(plDir(p.id), cur.snap) : null;
-  } else if (type === 'vod') {
-    if (!vodWanted(p)) return null;
+  } else if (isVod(type)) {
+    if (!vodWanted(type, p)) return null;
     job.source = sourceOf(p);
   } else if (type === 'select') {
     if (!cur.snap) return null;
@@ -742,7 +748,7 @@ function leaseLive() { return nowMs() < leaseUntil; }
 function overdueBy(item) {
   var p = playlist(item.pl);
   if (!p || !p.due) return 0;
-  var due = item.type === 'playlist' ? p.due.playlist : item.type === 'guide' ? p.due.guide : item.type === 'epg' ? p.due.epg : item.type === 'vod' ? p.due.vod : 0;
+  var due = item.type === 'playlist' ? p.due.playlist : item.type === 'guide' ? p.due.guide : item.type === 'epg' ? p.due.epg : isVod(item.type) ? p.due[item.type] : 0;
   return due ? nowMs() - due : 0;
 }
 
@@ -819,10 +825,10 @@ function memoryMode() {
 function planFor(item, p, avail, total) {
   var meta = cache.meta[p.id];
   var sized = item.type === 'playlist' || item.type === 'select';
-  if (item.type === 'vod') meta = { channels: cache.vod[p.id] && cache.vod[p.id].total || 0 };
+  if (isVod(item.type)) meta = { channels: cache[item.type][p.id] && cache[item.type][p.id].total || 0 };
   return memory.plan({ mode: memoryMode(), total: total, available: avail, user: item.user,
     peak: p.peak && p.peak[item.type] || 0,
-    channels: (sized || item.type === 'vod') && meta && meta.channels || 0 });
+    channels: (sized || isVod(item.type)) && meta && meta.channels || 0 });
 }
 
 // A background job's end: published, or the last good one kept.
@@ -854,7 +860,7 @@ function finished(job, err, result, item) {
       p.peak = p.peak || {};
       p.peak[job.type] = memory.DIED_PEAK;
     }
-    var kind = job.type === 'playlist' || job.type === 'vod' ? job.type : job.type === 'guide' || job.type === 'epg' ? 'guide' : null;
+    var kind = job.type === 'playlist' || isVod(job.type) ? job.type : job.type === 'guide' || job.type === 'epg' ? 'guide' : null;
     if (job.type === 'epg' && err.code === 'epg' && p.kind === 'xtream' && !p.guide) {
       // Every channel's request failed: the XMLTV guide stands in, and has the error if it fails too.
       var known = epgDown(p);
@@ -872,7 +878,7 @@ function finished(job, err, result, item) {
       // A refused login stops every job for it until the owner edits or
       // refreshes: panels block an address after repeated failures. An account
       // may have no films and refuse those alone, with its channels in order.
-      if (err.code === 'login' && job.type !== 'vod') p.loginRefused = true;
+      if (err.code === 'login' && !isVod(job.type)) p.loginRefused = true;
     }
     saveConfig();
     return changed();
@@ -883,20 +889,20 @@ function finished(job, err, result, item) {
    * published here: a pointer that could not be written leaves the last
    * accepted files in use, and kept from collection, here and after a restart.
    */
-  var next = { snap: cur.snap || null, sel: cur.sel || null, guide: cur.guide || null, nownext: cur.nownext || null, vod: cur.vod || null,
+  var next = { snap: cur.snap || null, sel: cur.sel || null, guide: cur.guide || null, nownext: cur.nownext || null, vod: cur.vod || null, series: cur.series || null,
     selGeneration: typeof cur.selGeneration === 'number' ? cur.selGeneration : -1 };
   if (job.type === 'playlist') next.snap = job.name;
   else if (job.type === 'select') { next.sel = job.name; next.selGeneration = job.selGeneration; }
   else if (job.type === 'guide' || job.type === 'epg') { next.guide = job.name; next.nownext = null; }
   else if (job.type === 'nownext') next.nownext = job.name;
-  else if (job.type === 'vod') next.vod = job.name;
+  else if (isVod(job.type)) next[job.type] = job.name;
   try {
     mkdirs(plDir(p.id));
     writeSecret(path.join(plDir(p.id), 'current.json'), next);
   } catch (e) {
     dropCandidate();
     console.error('iptv: ' + job.type + ' for ' + p.id + ' not published: ' + (e.code || 'write failed'));
-    var failKind = job.type === 'playlist' || job.type === 'vod' ? job.type : job.type === 'guide' || job.type === 'epg' ? 'guide' : null;
+    var failKind = job.type === 'playlist' || isVod(job.type) ? job.type : job.type === 'guide' || job.type === 'epg' ? 'guide' : null;
     if (failKind) p.state[failKind] = { ok: p.state[failKind] && p.state[failKind].ok || null, step: 1, error: { code: 'disk', at: t } };
     p.due[job.type] = t + BACKOFF_MS[0];
     try { saveConfig(); } catch (e2) {}
@@ -935,9 +941,9 @@ function finished(job, err, result, item) {
     if (!epgDown(p)) p.due.epg = t + (p.kind === 'enigma2' ? ENIGMA2_EPG_EVERY_MS : EPG_EVERY_MS);
     if (job.type === 'guide' || !guideUrls(p).length) p.due.guide = t + GUIDE_EVERY_MS;
   }
-  if (job.type === 'vod') {
-    p.state.vod = { ok: t, step: 0, error: null };
-    p.due.vod = nextDaily(t);
+  if (isVod(job.type)) {
+    p.state[job.type] = { ok: t, step: 0, error: null };
+    p.due[job.type] = nextDaily(t);
   }
   try { saveConfig(); } catch (e) { console.error('iptv: could not save its settings: ' + (e.code || e.message)); }
   refreshCache(p.id);
@@ -986,13 +992,14 @@ function interactive(type, id, opts, cb) {
   var p = playlist(id);
   if (!p) return cb({ code: 'no-playlist' });
   var cur = current[id] || {};
-  var films = type === 'vodsearch' || type === 'vodinfo';
-  if (films ? !cur.vod : !cur.snap) return cb({ code: p.state && p.state.playlist && p.state.playlist.error ? 'no-snapshot' : 'not-ready' });
+  // Films or series, for their search and details; the channels otherwise.
+  var kind = type === 'vodsearch' ? opts.kind : type === 'vodinfo' ? 'vod' : type === 'seriesinfo' ? 'series' : null;
+  if (kind ? !cur[kind] : !cur.snap) return cb({ code: p.state && p.state.playlist && p.state.playlist.error ? 'no-snapshot' : 'not-ready' });
   if (running.interactive) running.interactive.cancel('replaced');
   var qdir = path.join(plDir(id), 'q');
   try { mkdirs(qdir); } catch (e) { return cb({ code: 'disk' }); }
   var out = path.join(qdir, type + '-' + stamp() + '.json');
-  var job = { type: type, pl: id, snap: path.join(plDir(id), films ? cur.vod : cur.snap), out: out, rssLimit: BUDGET.interactive };
+  var job = { type: type, pl: id, snap: path.join(plDir(id), kind ? cur[kind] : cur.snap), out: out, rssLimit: BUDGET.interactive };
   if (type === 'browse' || type === 'search') {
     job.group = opts.group;
     job.page = opts.page;
@@ -1005,12 +1012,14 @@ function interactive(type, id, opts, cb) {
     job.q = opts.q;
     job.hidden = opts.hidden;
   }
-  if (type === 'vodinfo') {
+  if (type === 'vodinfo' || type === 'seriesinfo') {
     job.id = opts.id;
     job.source = sourceOf(p);
     // The download's headers go here (lib/iptv-worker downloadOnce), beside the answer.
     job.ua = 'Glasshouse/' + version;
     job.clients = clientsFn();
+    // A series of a thousand episodes answers with megabytes, parsed whole.
+    if (type === 'seriesinfo') job.heapMb = 48;
   }
   var searchKey = type === 'search' ? prepareSearch(job, opts.q) : null;
   if (type === 'find') {
@@ -1044,7 +1053,7 @@ function interactive(type, id, opts, cb) {
     }
     runWorker(job, 'interactive', function (err, result) {
       if (err) { fs.unlink(out, function () {}); return cb(err); }
-      var doc = readSmall(out, 96 * 1024);
+      var doc = readSmall(out, type === 'seriesinfo' ? MB : 96 * 1024);
       fs.unlink(out, function () {});
       if (!doc) return cb({ code: 'failed' });
       if (searchKey && result.after) nextSearch = { key: searchKey, page: job.page + 1, after: result.after, near: job.near };
@@ -1065,7 +1074,7 @@ function tick() {
     // Never read, or due: a failure's backoff holds a first read back too.
     if (!due.playlist || t >= due.playlist) return enqueue('playlist', p.id);
     if (!cur.snap) return;
-    if (vodWanted(p) && (!due.vod || t >= due.vod)) enqueue('vod', p.id);
+    VOD_KINDS.forEach(function (kind) { if (vodWanted(kind, p) && (!due[kind] || t >= due[kind])) enqueue(kind, p.id); });
     var used = lineupLib.usesPlaylist(selection, p.id);
     if ((used || cur.sel) && cur.selGeneration !== selection.generation) enqueue('select', p.id);
     var added = cache.added[p.id];
@@ -1108,7 +1117,7 @@ function gc() {
   config.playlists.forEach(function (p) {
     var d = plDir(p.id), cur = current[p.id] || {};
     var keep = {};
-    ['snap', 'sel', 'guide', 'nownext', 'vod'].forEach(function (k) { if (cur[k]) keep[cur[k]] = true; });
+    ['snap', 'sel', 'guide', 'nownext', 'vod', 'series'].forEach(function (k) { if (cur[k]) keep[cur[k]] = true; });
     ['background', 'interactive'].forEach(function (lane) {
       var w = running[lane];
       if (w && w.job.pl === p.id && w.job.name) keep[w.job.name] = true;
@@ -1129,7 +1138,7 @@ function gc() {
             });
             return;
           }
-          if (/^(snap|sel|guide|nn|vod)-/.test(n) || /\.tmp$/.test(n)) rmTree(full);
+          if (/^(snap|sel|guide|nn|vod|series)-/.test(n) || /\.tmp$/.test(n)) rmTree(full);
         });
       });
     });
@@ -1329,7 +1338,8 @@ function status() {
     timeshift: { on: config.timeshift === true, stick: timeshift.stickNow() },
     tvPlayer: config.tvPlayer === true,
     tsFirst: config.tsFirst === true,
-    vod: vodOverview(false),
+    vod: vodOverview('vod', false),
+    series: vodOverview('series', false),
     eventZone: typeof config.eventZone === 'number' ? config.eventZone : null,
     health: healthStatus(),
     revision: revision
@@ -1442,7 +1452,7 @@ function playlistsAction(body, cb) {
     // An undo would bring back sections of a playlist that is gone.
     undoStack = [];
     delete current[gone.id];
-    delete cache.vod[gone.id];
+    VOD_KINDS.forEach(function (kind) { delete cache[kind][gone.id]; });
     vod.dropPlaylist(gone.id);
     delete cache.meta[gone.id]; delete cache.added[gone.id]; delete cache.nownext[gone.id]; delete cache.groups[gone.id];
     lineupChanged();
@@ -1459,7 +1469,7 @@ function playlistsAction(body, cb) {
     if (r.state && r.state.playlist) r.state.playlist.step = 0;
     try { saveConfig(); } catch (e) {}
     enqueue('playlist', r.id, true);
-    if (vodWanted(r) && current[r.id] && current[r.id].snap) enqueue('vod', r.id, true);
+    VOD_KINDS.forEach(function (kind) { if (vodWanted(kind, r) && current[r.id] && current[r.id].snap) enqueue(kind, r.id, true); });
     changed();
     return cb({ ok: true });
   }
@@ -3306,116 +3316,146 @@ function setTvPlayer(body) {
 }
 
 /*
- * Films (lib/iptv-vod): read from an Xtream account once the owner asks for
- * them, on the IPTV tab or on the film page, then daily with the playlist.
+ * Films and series (lib/iptv-vod): read from an Xtream account once the owner
+ * asks for them, on the IPTV tab or on their page, then daily with the
+ * playlist. kind: 'vod' (films) or 'series'.
  */
-function vodOn() { return !!(config.vod && config.vod.on); }
-function vodWanted(p) { return vodOn() && p.kind === 'xtream'; }
-function vodChoices(id) { return config.vod && config.vod.hidden && config.vod.hidden[id] || null; }
+function isVod(type) { return VOD_KINDS.indexOf(type) !== -1; }
+function vodOn(kind) { return !!(config[kind] && config[kind].on); }
+function vodWanted(kind, p) { return vodOn(kind) && p.kind === 'xtream'; }
+function vodChoices(kind, id) { return config[kind] && config[kind].hidden && config[kind].hidden[id] || null; }
+// Categories left out of "Recently added" alone: { id: true }.
+function vodNotNew(kind, id) { return config[kind] && config[kind].notNew && config[kind].notNew[id] || {}; }
 
 /*
- * tiles: for the film page, with the films to continue; else for the
+ * tiles: for the film page, with those to continue; else for the
  * dashboard, with the hidden categories too. state: off, none (no Xtream
  * account), loading, ready or failed (error, a code).
  */
-function vodOverview(tiles) {
+function vodOverview(kind, tiles) {
+  if (!isVod(kind)) kind = 'vod';
   var sources = config.playlists.filter(function (p) { return p.kind === 'xtream'; });
-  var out = /** @type {any} */ ({ ok: true, on: vodOn(), state: !sources.length ? 'none' : !vodOn() ? 'off' : 'loading', total: 0, at: null, categories: [] });
+  var out = /** @type {any} */ ({ ok: true, on: vodOn(kind), state: !sources.length ? 'none' : !vodOn(kind) ? 'off' : 'loading', total: 0, at: null, categories: [] });
   if (out.state !== 'loading') return out;
   var failed = null, reading = false;
   sources.forEach(function (p) {
-    var index = cache.vod[p.id];
+    var index = cache[kind][p.id];
     if (index) {
       out.state = 'ready';
       out.total += index.total;
       out.at = Math.max(out.at || 0, index.at);
       index.cats.forEach(function (c) {
-        var hidden = vod.isHidden(c, vodChoices(p.id));
+        var hidden = vod.isHidden(c, vodChoices(kind, p.id));
         if (tiles && hidden) return;
         var cat = /** @type {any} */ ({ pl: p.id, id: c.id, name: c.name, count: c.count });
         if (hidden) cat.hidden = true;
+        if (!tiles && vodNotNew(kind, p.id)[c.id]) cat.notNew = true;
         out.categories.push(cat);
       });
     }
-    if (p.state && p.state.vod && p.state.vod.error) failed = p.state.vod.error.code;
+    if (p.state && p.state[kind] && p.state[kind].error) failed = p.state[kind].error.code;
     var bg = running.background;
-    if ((bg && bg.job.type === 'vod' && bg.job.pl === p.id) || queue.some(function (q) { return q.type === 'vod' && q.pl === p.id; })) reading = true;
+    if ((bg && bg.job.type === kind && bg.job.pl === p.id) || queue.some(function (q) { return q.type === kind && q.pl === p.id; })) reading = true;
   });
   out.reading = reading;
   if (out.state === 'loading' && failed && !reading) { out.state = 'failed'; out.error = failed; }
   if (tiles) {
-    out.playlists = sources.filter(function (p) { return !!cache.vod[p.id]; }).map(function (p) { return p.id; });
-    out.continuing = vod.continuing(function (id) { return !!playlist(id); });
+    out.playlists = sources.filter(function (p) { return !!cache[kind][p.id]; }).map(function (p) { return p.id; });
+    out.continuing = vod.continuing(kind, function (id) { return !!playlist(id); });
   }
   return out;
 }
 
-// { on }, or { pl, id, hidden } for a category (id '*': every one of the account's).
+/*
+ * { kind, on }, or { kind, pl, id, hidden } for a category (id '*': every one
+ * of the account's), or { kind, pl, id, notNew } to leave one out of
+ * "Recently added" while its row stays.
+ */
 function setVod(body) {
-  var before = config.vod, next = { on: vodOn(), hidden: {} };
-  Object.keys(before && before.hidden || {}).forEach(function (pl) { if (playlist(pl)) next.hidden[pl] = before.hidden[pl]; });
+  var kind = body && isVod(body.kind) ? body.kind : 'vod';
+  var before = config[kind], next = { on: vodOn(kind), hidden: {}, notNew: {} };
+  ['hidden', 'notNew'].forEach(function (what) {
+    Object.keys(before && before[what] || {}).forEach(function (pl) { if (playlist(pl)) next[what][pl] = before[what][pl]; });
+  });
   var turnedOn = false;
   if (body && typeof body.on === 'boolean') {
     turnedOn = body.on;
     next.on = body.on;
-  } else if (body && typeof body.hidden === 'boolean' && playlist(body.pl) && cache.vod[body.pl]) {
-    var ids = cache.vod[body.pl].cats.map(function (c) { return c.id; });
+  } else if (body && typeof body.hidden === 'boolean' && playlist(body.pl) && cache[kind][body.pl]) {
+    var ids = cache[kind][body.pl].cats.map(function (c) { return c.id; });
     if (body.id !== '*') ids = ids.filter(function (id) { return id === String(body.id); });
     if (!ids.length) return { ok: false, error: 'category' };
     var choices = {}, had = next.hidden[body.pl] || {};
     Object.keys(had).forEach(function (id) { choices[id] = had[id]; });
     ids.forEach(function (id) { choices[id] = body.hidden; });
     next.hidden[body.pl] = choices;
+  } else if (body && typeof body.notNew === 'boolean' && playlist(body.pl) && cache[kind][body.pl]) {
+    if (!cache[kind][body.pl].cats.some(function (c) { return c.id === String(body.id); })) return { ok: false, error: 'category' };
+    var left = {}, was = next.notNew[body.pl] || {};
+    Object.keys(was).forEach(function (id) { left[id] = true; });
+    if (body.notNew) left[String(body.id)] = true;
+    else delete left[String(body.id)];
+    next.notNew[body.pl] = left;
   } else return { ok: false, error: 'on' };
-  config.vod = next;
-  try { saveConfig(); } catch (e) { config.vod = before; return { ok: false, error: 'save' }; }
+  config[kind] = next;
+  try { saveConfig(); } catch (e) { config[kind] = before; return { ok: false, error: 'save' }; }
   if (turnedOn) {
     config.playlists.forEach(function (p) {
-      if (vodWanted(p) && !p.loginRefused) enqueue('vod', p.id, true);
+      if (vodWanted(kind, p) && !p.loginRefused) enqueue(kind, p.id, true);
     });
   }
   changed();
-  return vodOverview(false);
+  return vodOverview(kind, false);
 }
 
-function vodDir(id) { var cur = current[id]; return playlist(id) && cur && cur.vod && vodOn() ? path.join(plDir(id), cur.vod) : null; }
+function vodDir(kind, id) { var cur = current[id]; return isVod(kind) && playlist(id) && cur && cur[kind] && vodOn(kind) ? path.join(plDir(id), cur[kind]) : null; }
 
-function vodPage(id, cat, n) {
-  var d = vodDir(id);
-  return d ? vod.page(d, cache.vod[id], vodChoices(id), id, cat, n) : { ok: false, error: 'no-films' };
+function vodPage(kind, id, cat, n) {
+  var d = vodDir(kind, id);
+  return d ? vod.page(kind, d, cache[kind][id], vodChoices(kind, id), vodNotNew(kind, id), id, cat, n) : { ok: false, error: 'no-films' };
 }
 
-function vodSearch(id, q, cb) {
-  if (!vodDir(id)) return cb({ ok: false, error: 'no-films' });
+function vodSearch(kind, id, q, cb) {
+  if (!vodDir(kind, id)) return cb({ ok: false, error: 'no-films' });
   q = str(q, 80);
   if (!q) return cb({ ok: true, total: 0, items: [] });
-  interactive('vodsearch', id, { q: q, hidden: vod.hiddenIds(cache.vod[id], vodChoices(id)) }, function (err, doc) {
+  interactive('vodsearch', id, { kind: kind, q: q, hidden: vod.hiddenIds(cache[kind][id], vodChoices(kind, id)) }, function (err, doc) {
     if (err) return cb({ ok: false, error: err.code });
-    cb({ ok: true, total: doc.total, items: vod.withPlaylist(doc.items, id) });
+    cb({ ok: true, total: doc.total, items: vod.withPlaylist(kind, doc.items, id) });
   });
 }
 
 function vodInfo(id, film, cb) {
-  if (!vodDir(id) || !/^\d{1,12}$/.test(film)) return cb({ ok: false, error: 'no-films' });
+  if (!vodDir('vod', id) || !/^\d{1,12}$/.test(film)) return cb({ ok: false, error: 'no-films' });
   interactive('vodinfo', id, { id: film }, function (err, doc) {
     if (err) return cb({ ok: false, error: err.code });
     cb({ ok: true, info: doc });
   });
 }
 
+// A series: { info, seasons, last, eps }, with how far each episode was watched.
+function seriesInfo(id, series, cb) {
+  if (!vodDir('series', id) || !/^\d{1,12}$/.test(series)) return cb({ ok: false, error: 'no-films' });
+  interactive('seriesinfo', id, { id: series }, function (err, doc) {
+    if (err) return cb({ ok: false, error: err.code });
+    var at = vod.seriesProgress(id, series);
+    cb({ ok: true, info: doc.info, seasons: doc.seasons, last: at.last, eps: at.eps });
+  });
+}
+
 /*
- * A film's address, for the TV's own player, which reads the file itself and
+ * A film's or an episode's address, for the TV's own player, which reads the file itself and
  * seeks in it. It may open a connection beside the one it reads from as it
  * seeks, so every channel relayed from the account is closed first.
  */
-function vodPlay(id, film, ext) {
+function vodPlay(kind, id, film, ext) {
   var p = playlist(id);
-  if (!p || p.kind !== 'xtream' || !vodOn() || !/^\d{1,12}$/.test(film) || !/^[a-z0-9]{2,5}$/.test(ext)) return null;
+  if (!p || !isVod(kind) || !vodWanted(kind, p) || !/^\d{1,12}$/.test(film) || !/^[a-z0-9]{2,5}$/.test(ext)) return null;
   playing = null;
   timeshift.release(id + ':vod');
   makeRoomFor(id, 'vod', 1);
-  var at = vod.progressOf(id, film);
-  return { url: p.server + '/movie/' + encodeURIComponent(p.user) + '/' + encodeURIComponent(p.pass) + '/' + film + '.' + ext, pos: at && at.pos || 0 };
+  var at = kind === 'vod' && vod.progressOf(id, film);
+  return { url: p.server + (kind === 'series' ? '/series/' : '/movie/') + encodeURIComponent(p.user) + '/' + encodeURIComponent(p.pass) + '/' + film + '.' + ext, pos: at && at.pos || 0 };
 }
 
 /*
@@ -3861,7 +3901,7 @@ function init(opts) {
   if (opts.onChange) changedFn = opts.onChange;
   if (opts.onFront) frontFn = opts.onFront;
   if (opts.onReminder) reminderFn = opts.onReminder;
-  vod.init({ file: path.join(dir, 'vod-progress.json'), nowMs: nowMs });
+  vod.init({ file: path.join(dir, 'vod-progress.json'), seriesFile: path.join(dir, 'series-progress.json'), nowMs: nowMs });
   iptvReminders.init({ file: path.join(dir, 'reminders.json'), nowMs: nowMs, fire: fireReminder });
   iptvRecordings.init({ file: path.join(dir, 'recordings.json'), nowMs: nowMs, launch: launchFn, nodePath: nodePath, ua: timeshift.UA,
     client: timeshift.client, stick: timeshift.stickRoot, url: recordUrl, onChange: function () { recordingsRevision++; changed(); },
@@ -4021,6 +4061,7 @@ module.exports = {
   vodPage: vodPage,
   vodSearch: vodSearch,
   vodInfo: vodInfo,
+  seriesInfo: seriesInfo,
   vodPlay: vodPlay,
   setVodProgress: vod.setProgress,
   _isLoopbackHost: isLoopbackHost,

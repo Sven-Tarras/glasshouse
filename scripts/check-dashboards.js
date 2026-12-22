@@ -5493,22 +5493,8 @@ async function visitTvNonOled(browser, base, problems) {
   }
 }
 
-/*
- * IPTV on Glasshouse Home, its API answered here: the row with names
- * tidied, a stream previewed after its dwell with the lease taken, the
- * preview grown into the player without opening the stream again, the
- * channel list and a channel change releasing the last stream before the
- * next, Back to Home, the guide, and the add panel while arranging. Desktop
- * Chrome cannot play the webOS streams, so the media element is stubbed.
- */
-/*
- * The film page: rows read as the focus reaches them, the categories, a film
- * and its player (a stand-in <video>), where it was left, and the search.
- */
-async function visitFilms(browser, base, problems) {
-  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
-  const fail = m => problems.push('Films: ' + m);
-  page.on('pageerror', e => fail(e.message));
+// A stand-in <video>, which plays at once, lasts 6000 s and keeps its place in `at`.
+async function standInPlayer(page) {
   await page.addInitScript(() => {
     const proto = HTMLMediaElement.prototype;
     proto.load = function () {};
@@ -5520,12 +5506,23 @@ async function visitFilms(browser, base, problems) {
     // Chrome fails the made-up address.
     Object.defineProperty(proto, 'onerror', { set: function () {}, get: function () { return null; } });
   });
+}
+
+/*
+ * The film page: rows read as the focus reaches them, the categories, a film
+ * and its player (a stand-in <video>), where it was left, and the search.
+ */
+async function visitFilms(browser, base, problems) {
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const fail = m => problems.push('Films: ' + m);
+  page.on('pageerror', e => fail(e.message));
+  await standInPlayer(page);
   const asked = [], saved = [];
   const film = (cat, i) => ({ id: String(cat * 1000 + i), n: 'Film ' + cat + '-' + i, c: String(cat), x: 'mkv', y: 2001, pl: 'p1' });
   await page.route('**/api/home/beat', r => r.fulfill({ json: { ok: true, front: true } }));
   await page.route('**/api/iptv/lease', r => r.fulfill({ json: { ok: true } }));
   let late = 0;
-  await page.route('**/api/iptv/vod?tiles=1', r => setTimeout(() => r.fulfill({ json: { ok: true, on: true, state: 'ready', total: 480, playlists: ['p1'], continuing: [],
+  await page.route('**/api/iptv/vod?kind=vod&tiles=1', r => setTimeout(() => r.fulfill({ json: { ok: true, on: true, state: 'ready', total: 480, playlists: ['p1'], continuing: [],
     categories: [1, 2, 3, 4, 5, 6].map(i => ({ pl: 'p1', id: String(i), name: 'Category ' + i, count: 80 })) } }), late));
   await page.route('**/api/iptv/vod/**', r => {
     const u = new URL(r.request().url()), q = u.searchParams, what = u.pathname.split('/').pop();
@@ -5578,6 +5575,74 @@ async function visitFilms(browser, base, problems) {
   await page.close();
 }
 
+/*
+ * The series page: a series' seasons and episodes, one played, the next after
+ * it, what the server is told, and the app opened again for the films.
+ */
+async function visitSeries(browser, base, problems) {
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const fail = m => problems.push('Series: ' + m);
+  page.on('pageerror', e => fail(e.message));
+  await standInPlayer(page);
+  const saved = [], played = [];
+  const tile = i => ({ id: String(i), n: 'Series ' + i, c: '1', pl: 'p1' });
+  const season = (s, n) => ({ s, episodes: Array.from({ length: n }, (x, i) => ({ id: String(s * 100 + i + 1), e: i + 1, x: 'mkv', n: 'Part ' + s + '-' + (i + 1), secs: 2400 })) });
+  await page.route('**/api/home/beat', r => r.fulfill({ json: { ok: true, front: true } }));
+  await page.route('**/api/iptv/lease', r => r.fulfill({ json: { ok: true } }));
+  await page.route('**/api/iptv/vod?*', r => r.fulfill({ json: { ok: true, on: true, state: 'ready', total: 5, playlists: ['p1'], categories: [],
+    continuing: new URL(r.request().url()).searchParams.get('kind') === 'series' ? [{ ...tile(3), ep: { id: '102', s: 1, e: 2 }, pos: 600, dur: 2400 }] : [] } }));
+  await page.route('**/api/iptv/vod/**', r => {
+    const u = new URL(r.request().url()), q = u.searchParams, what = u.pathname.split('/').pop();
+    if (what === 'progress') { saved.push(r.request().postDataJSON()); return r.fulfill({ json: { ok: true, kept: true } }); }
+    if (what === 'episodes') return r.fulfill({ json: { ok: true, info: { plot: 'Of tides.' }, seasons: [season(1, 3), season(2, 12), season(0, 1)], last: { id: '102', s: 1, e: 2 }, eps: { 101: [-1, 2400], 102: [600, 2400] } } });
+    if (what === 'play') { played.push(q.get('kind') + '/' + q.get('id')); return r.fulfill({ json: { ok: true, url: 'http://films.test/' + q.get('id'), pos: 0 } }); }
+    return r.fulfill({ json: { ok: true, items: [] } });
+  });
+  const key = code => page.evaluate(code => { document.body.dispatchEvent(new KeyboardEvent('keydown', { keyCode: code, bubbles: true, cancelable: true })); }, code);
+  const focus = async (want, what) => {
+    const read = () => page.locator('.season.on, .episode.on .ename').allTextContents();
+    if (!await waitUntil(page, async () => (await read()).join(' ') === want)) fail(what + ': ' + (await read()).join(' '));
+  };
+  const plays = async (want, what) => { if (!await waitUntil(page, () => page.evaluate(() => !!(window.TVWebFilms.state().play || {}).started)) || played[played.length - 1] !== want) fail(what + ': ' + played.join(' ')); };
+  try {
+    await page.goto(base + '/assets/vod.html?kind=series');
+    await page.waitForSelector('.film.on .ep', { timeout: 4000 });
+    if (await page.locator('.film.on .ep').textContent() !== 'S1 E2') fail('Continue watching does not name the episode');
+    await key(13);
+    await focus('Season 1 Part 1-2', 'the episode to go on with');
+    await key(39); await focus('Season 2 Part 2-1', 'Right to the next season');
+    await key(34); await focus('Season 2 Part 2-11', 'CH- ten episodes on');
+    await key(37); await focus('Season 1 Part 1-2', 'Left to the season before');
+    await key(13);
+    await plays('series/102', 'OK on an episode');
+    if (!await waitUntil(page, () => page.evaluate(() => { const v = document.getElementById('video'); if (v.onloadedmetadata) v.onloadedmetadata(); return v.at === 595; }))) fail('the episode did not go on where it was left');
+    await key(33);
+    await plays('series/103', 'CH+ to the next episode');
+    await page.evaluate(() => document.getElementById('video').onended());
+    if (!await waitUntil(page, async () => /S2 E1/.test(await page.locator('#note').textContent()))) fail('the next season\'s first episode was not offered');
+    const over = saved.filter(b => b.episode.id === '103').pop();
+    if (!over || over.pos !== 6000 || !over.next || over.next.id !== '201') fail('the end of the episode was not told: ' + JSON.stringify(over));
+    await key(13);
+    await plays('series/201', 'OK on the next episode');
+    await key(461); await focus('Season 2 Part 2-1', 'Back to the episodes');
+    await key(404);
+    if (!await waitUntil(page, () => saved.some(b => b.seen === true && b.episode.id === '201'))) fail('Green did not mark the episode');
+    await key(403);
+    if (!await waitUntil(page, () => saved.some(b => b.forget === true && b.series.id === '3'))) fail('Red did not take the series off Continue watching');
+    await page.evaluate(() => { window.PalmSystem = { launchParams: '{"glasshouse":"films"}' }; document.dispatchEvent(new Event('webOSRelaunch')); });
+    await page.waitForURL('**/assets/vod.html?kind=films*', { timeout: 4000 });
+  } catch (e) { fail(e.message.split('\n')[0]); }
+  await page.close();
+}
+
+/*
+ * IPTV on Glasshouse Home, its API answered here: the row with names
+ * tidied, a stream previewed after its dwell with the lease taken, the
+ * preview grown into the player without opening the stream again, the
+ * channel list and a channel change releasing the last stream before the
+ * next, Back to Home, the guide, and the add panel while arranging. Desktop
+ * Chrome cannot play the webOS streams, so the media element is stubbed.
+ */
 async function visitHomeInternetTv(browser, base, problems) {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   const fail = m => problems.push('Home IPTV: ' + m);
@@ -7888,7 +7953,7 @@ function groups(web, tv) {
     { job: 'home', tabs: [], visits: [visitHomeArrangement, visitHomeVisibility, visitHomeColours, visitHomeInputsEditor, visitHomeEditor,
       visitHomeRecentsHidden, visitHomeSaverWake, visitHomeUploads, visitHomeShuffle, visitHomeLauncher, visitHomeReadiness, visitAudioOverride, visitAudioPollStill, visitHomeRecents, visitHomeBackLeaves, visitHomeGuide,
       visitHomeFadeAndInputs, visitHomeReturnOnce, visitHomeLoadedAhead] },
-    { job: 'home', tabs: [], visits: [visitHomeInternetTv, visitIptvChannels, visitIptvFirstRun, visitIptvOpenLast, visitFilms] },
+    { job: 'home', tabs: [], visits: [visitHomeInternetTv, visitIptvChannels, visitIptvFirstRun, visitIptvOpenLast, visitFilms, visitSeries] },
     /*
      * Scrolling and motion read the row's place frame by frame, and missed
      * frames with the other groups sharing CI's four cores: 3 of 15 runs

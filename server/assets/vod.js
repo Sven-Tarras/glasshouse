@@ -1,8 +1,9 @@
 /*
  * vod.js - the film page (vod.html): an Xtream account's films in rows of
- * posters, a page for each film, and its player. Opened in the Glasshouse
- * IPTV app by /api/iptv/vod/open; lib/iptv-vod serves the films a page at a
- * time, so only what is near the focus is ever asked for or drawn.
+ * posters, a page for each film, and its player; with ?kind=series its
+ * series, each with its seasons and episodes. Opened in the Glasshouse IPTV
+ * app by /api/iptv/vod/open; lib/iptv-vod serves them a page at a time, so
+ * only what is near the focus is ever asked for or drawn.
  *
  * Films play in the TV's own <video>, which reads MKV and MP4 itself, Dolby
  * and (where the TV has it) DTS sound included, and seeks in the file.
@@ -10,7 +11,7 @@
  * Strict ES5: the TV's own browser runs it.
  */
 (function () {
-  var KEY = { left: 37, up: 38, right: 39, down: 40, ok: 13, back: 461, esc: 27, green: 404, blue: 406,
+  var KEY = { left: 37, up: 38, right: 39, down: 40, ok: 13, back: 461, esc: 27, red: 403, green: 404, blue: 406,
     chUp: 33, chDown: 34, play: 415, pause: 19, stop: 413, forward: 417, rewind: 412 };
   var ROW_H = 430, FILM_W = 244, ACROSS = 7;
   var SEARCH_COLUMNS = 7;
@@ -21,10 +22,28 @@
   // A press of Left or Right; held, the steps grow.
   var SEEK_STEPS = [10, 10, 30, 30, 60, 60, 120, 300], SEEK_SETTLE_MS = 700, SEEK_AGAIN_MS = 900;
   var LANG_KEY = 'gh-films-sound';
+  // Episodes in view, those a channel key moves past, and how long the end of one waits for the next.
+  var EPISODES = 6, EPISODE_JUMP = 10, NEXT_S = 10;
+  var SERIES = /[?&]kind=series(&|$)/.test(location.search);
+  var KIND = SERIES ? 'series' : 'vod';
+  // What the page says of films, and of series.
+  var SAY = SERIES ? {
+    title: t('home.series.title', 'Series'), other: t('home.series.other', 'Other series'),
+    noAccount: t('home.series.noAccount', 'Series come from an Xtream account. Add one on the dashboard’s IPTV tab first.'),
+    off: t('home.series.off', 'The provider’s series have not been read yet.'), load: t('home.series.load', 'Load series'),
+    loading: t('home.series.loading', 'Reading the provider’s series. This can take a few minutes the first time.'),
+    nothing: t('home.series.nothing', 'No series by that name.')
+  } : {
+    title: t('home.films.title', 'Films'), other: t('home.films.other', 'Other films'),
+    noAccount: t('home.films.noAccount', 'Films come from an Xtream account. Add one on the dashboard’s IPTV tab first.'),
+    off: t('home.films.off', 'The provider’s films have not been read yet.'), load: t('home.films.load', 'Load films'),
+    loading: t('home.films.loading', 'Reading the provider’s films. This can take a few minutes the first time.'),
+    nothing: t('home.films.nothing', 'No film by that name.')
+  };
 
   // at: the row in focus, the one to return to from a search (browse), and whether "Continue watching" is out of date (stale).
   var overview = null, rows = [], at = /** @type {any} */ ({ row: 0 }), view = '';
-  var search = null, menu = null, detail = null, play = null;
+  var search = null, menu = null, detail = null, play = null, series = null, following = null;
 
   function $(id) { return /** @type {any} */ (document.getElementById(id)); }
   function el(cls, text) {
@@ -45,6 +64,7 @@
     x.send(body ? JSON.stringify(body) : null);
   }
   function get(url, cb) { request('GET', url, null, cb); }
+  function ask(what, query, cb) { get('/api/iptv/vod' + what + '?kind=' + KIND + query, cb); }
   function post(url, body, cb) { request('POST', url, body, cb || function () {}); }
 
   function fit() {
@@ -54,10 +74,11 @@
 
   function show(name) {
     view = name;
-    ['browse', 'detail', 'player', 'message'].forEach(function (id) {
+    ['browse', 'detail', 'series', 'player', 'message'].forEach(function (id) {
       var on = id === name;
       $(id).className = 'layer' + (on ? ' show' : '');
     });
+    $('backing').style.display = name === 'detail' || name === 'series' ? 'block' : 'none';
   }
 
   function message(text, button, action) {
@@ -75,11 +96,11 @@
    * category's films come a page at a time as the focus nears the end.
    */
   function categoryRow(c) {
-    return { title: c.name || t('home.films.other', 'Other films'), count: c.count, pl: c.pl, cat: c.id, items: [], pages: 0, more: true, loading: false, col: 0 };
+    return { title: c.name || SAY.other, count: c.count, pl: c.pl, cat: c.id, items: [], pages: 0, more: true, loading: false, col: 0 };
   }
 
   function loadOverview(keep) {
-    get('/api/iptv/vod?tiles=1', function (r) {
+    ask('', '&tiles=1', function (r) {
       if (!r || !r.ok) {
         if (!rows.length) message(t('home.films.noAnswer', 'Glasshouse does not answer.'), t('home.films.again', 'Try again'), function () { loadOverview(); });
         return;
@@ -88,19 +109,20 @@
       if (keep && (view !== 'browse' || search || menu)) { at.stale = true; return; }
       if (keep && r.state !== 'ready') return;
       overview = r;
-      if (r.state === 'none') return message(t('home.films.noAccount', 'Films come from an Xtream account. Add one on the dashboard’s IPTV tab first.'));
-      if (r.state === 'off') return message(t('home.films.off', 'The provider’s films have not been read yet.'), t('home.films.load', 'Load films'), turnOn);
+      if (r.state === 'none') return message(SAY.noAccount);
+      if (r.state === 'off') return message(SAY.off, SAY.load, turnOn);
       if (r.state === 'loading') {
-        message(t('home.films.loading', 'Reading the provider’s films. This can take a few minutes the first time.'));
+        message(SAY.loading);
         return setTimeout(function () { if (view === 'message') loadOverview(); }, 3000);
       }
-      if (r.state === 'failed') return message(t('home.films.failed', 'The provider’s films could not be read ({code}).', { code: r.error || '' }), t('home.films.again', 'Try again'), turnOn);
+      if (r.state === 'failed') return message(SERIES ? t('home.series.failed', 'The provider’s series could not be read ({code}).', { code: r.error || '' }) :
+        t('home.films.failed', 'The provider’s films could not be read ({code}).', { code: r.error || '' }), t('home.films.again', 'Try again'), turnOn);
       buildRows(keep);
     });
   }
   function turnOn() {
-    message(t('home.films.loading', 'Reading the provider’s films. This can take a few minutes the first time.'));
-    post('/api/iptv/vod', { on: true }, function () { setTimeout(loadOverview, 1500); });
+    message(SAY.loading);
+    post('/api/iptv/vod', { kind: KIND, on: true }, function () { setTimeout(loadOverview, 1500); });
   }
 
   function buildRows(keep) {
@@ -132,7 +154,7 @@
   function need(r) {
     if (!r || !r.more || r.loading) return;
     r.loading = true;
-    get('/api/iptv/vod/page?pl=' + encodeURIComponent(r.pl) + '&cat=' + encodeURIComponent(r.cat) + '&page=' + r.pages, function (d) {
+    ask('/page', '&pl=' + encodeURIComponent(r.pl) + '&cat=' + encodeURIComponent(r.cat) + '&page=' + r.pages, function (d) {
       r.loading = false;
       r.pages++;
       var items = d && d.ok && d.items || [];
@@ -142,6 +164,9 @@
       if (view === 'browse') renderRows();
     });
   }
+
+  // An episode's number, "S2 E5" in English.
+  function numberOf(ep) { return t('home.series.number', 'S{s} E{e}', { s: ep.s, e: ep.e }); }
 
   function filmTile(f, on) {
     var d = el('film' + (on ? ' on' : ''));
@@ -153,6 +178,7 @@
       img.src = f.p;
       d.appendChild(img);
     }
+    if (f.ep) d.appendChild(el('ep', numberOf(f.ep)));
     if (f.pos && f.dur) {
       var bar = el('bar'), done = document.createElement('b');
       done.style.width = Math.min(100, Math.round(f.pos / f.dur * 100)) + '%';
@@ -201,7 +227,7 @@
     var on = i === at.row, left = Math.max(0, Math.min(r.col - 2, r.items.length - ACROSS)), keep = {};
     d.node.className = 'row' + (on ? ' on' : '');
     for (var j = Math.max(0, left - 2); j < Math.min(r.items.length, left + ACROSS + 3); j++) {
-      var f = r.items[j], key = j + '/' + f.id + '/' + (f.pos || 0) + (f.seen ? 's' : ''), tile = d.films[key];
+      var f = r.items[j], key = j + '/' + f.id + '/' + (f.pos || 0) + (f.seen ? 's' : '') + (f.ep ? 'e' + f.ep.id : ''), tile = d.films[key];
       if (!tile) {
         tile = d.films[key] = filmTile(f, false);
         tile.style.left = j * FILM_W + 'px';
@@ -258,7 +284,7 @@
 
   function renderHead() {
     var f = focused();
-    $('title').textContent = f ? f.n : t('home.films.title', 'Films');
+    $('title').textContent = f ? f.n : SAY.title;
     $('sub').textContent = f ? factsOf(f) : '';
   }
 
@@ -352,7 +378,7 @@
     (function next() {
       var pl = left.shift();
       if (!pl) return done();
-      get('/api/iptv/vod/search?pl=' + encodeURIComponent(pl) + '&q=' + encodeURIComponent(q), function (r) {
+      ask('/search', '&pl=' + encodeURIComponent(pl) + '&q=' + encodeURIComponent(q), function (r) {
         if (!search || search.gen !== gen) return;
         films = films.concat(r && r.ok && r.items || []);
         next();
@@ -363,7 +389,7 @@
       for (var i = 0; i < films.length; i += SEARCH_COLUMNS) {
         search.rows.push({ title: i ? '' : t('home.films.found', 'Results'), cat: 'q' + i, items: films.slice(i, i + SEARCH_COLUMNS), more: false, col: 0 });
       }
-      if (!films.length) search.rows.push({ title: t('home.films.nothing', 'No film by that name.'), cat: 'q', items: [], more: false, col: 0 });
+      if (!films.length) search.rows.push({ title: SAY.nothing, cat: 'q', items: [], more: false, col: 0 });
       at.row = 0;
       if (view === 'browse') { forgetDrawn(); renderRows(); }
     }
@@ -385,33 +411,36 @@
   function openFilm(f) {
     f = f || focused();
     if (!f) return;
+    if (SERIES) return openSeries(f);
     detail = { film: f, info: null, button: 0, buttons: [] };
     var mine = detail;
     $('dTitle').textContent = f.n;
     $('dPlot').textContent = $('dCast').textContent = '';
-    $('back').style.backgroundImage = 'none';
+    backdrop('');
     $('dPoster').textContent = '';
-    picture(f.p);
+    picture($('dPoster'), f.p);
     showDetail();
-    get('/api/iptv/vod/info?pl=' + encodeURIComponent(f.pl) + '&id=' + encodeURIComponent(f.id), function (r) {
+    ask('/info', '&pl=' + encodeURIComponent(f.pl) + '&id=' + encodeURIComponent(f.id), function (r) {
       if (detail !== mine || !r || !r.ok) return;
       var i = mine.info = r.info;
       $('dFacts').textContent = factsOf(f, i);
       $('dPlot').textContent = i.plot || '';
       $('dCast').textContent = [i.director ? t('home.films.director', 'Director: {name}', { name: i.director }) : '',
         i.cast ? t('home.films.cast', 'Cast: {names}', { names: i.cast }) : ''].filter(Boolean).join('\n');
-      if (i.backdrop) $('back').style.backgroundImage = 'url("' + i.backdrop + '")';
-      if (!f.p) picture(i.poster);
+      backdrop(i.backdrop);
+      if (!f.p) picture($('dPoster'), i.poster);
     });
   }
-  function picture(src) {
+  function backdrop(src) { $('back').style.backgroundImage = src ? 'url("' + src + '")' : 'none'; }
+  function picture(box, src) {
     if (!src) return;
     var img = document.createElement('img');
     img.onerror = function () { if (img.parentNode) img.parentNode.removeChild(img); };
     img.src = src;
-    $('dPoster').appendChild(img);
+    box.appendChild(img);
   }
   function showDetail() {
+    if (SERIES) return series ? showSeries() : showBrowse();
     var f = detail.film;
     $('dFacts').textContent = factsOf(f, detail.info);
     detail.buttons = f.pos ? [
@@ -464,6 +493,203 @@
     });
   }
 
+  // ---------------------------------------------------------------- a series
+
+  /*
+   * series: { tile, seasons, eps: { id: [pos, dur] }, last: the episode to go
+   * on with, season: index, col: episode index }. A place of -1 is an episode
+   * watched to its end.
+   */
+  function openSeries(f) {
+    var mine = series = /** @type {any} */ ({ tile: f, seasons: [], eps: {}, last: null, season: 0, at: 0, info: null });
+    $('sTitle').textContent = f.n;
+    $('sPlot').textContent = $('ePlot').textContent = $('eName').textContent = '';
+    $('sPoster').textContent = $('ePicture').textContent = '';
+    backdrop('');
+    picture($('sPoster'), f.p);
+    seriesNote(t('home.films.buffering', 'Loading…'));
+    showSeries();
+    ask('/episodes', '&pl=' + encodeURIComponent(f.pl) + '&id=' + encodeURIComponent(f.id), function (r) {
+      if (series !== mine) return;
+      if (!r || !r.ok) return seriesNote(t('home.series.noEpisodes', 'The provider did not give this series’ episodes. Press Back and try again.'));
+      mine.info = r.info;
+      mine.seasons = r.seasons;
+      mine.eps = r.eps;
+      mine.last = r.last;
+      $('sPlot').textContent = r.info.plot || '';
+      backdrop(r.info.backdrop);
+      if (!f.p) picture($('sPoster'), r.info.poster);
+      seriesNote(r.seasons.length ? '' : t('home.series.none', 'This series has no episodes yet.'));
+      if (mine.last) goToEpisode(mine.last.id);
+      renderSeries();
+    });
+  }
+  function seriesNote(text) { $('sNote').textContent = text; }
+  function showSeries() {
+    renderSeries();
+    show('series');
+  }
+  function episodes() { return series.seasons[series.season] ? series.seasons[series.season].episodes : []; }
+  function goToEpisode(id) {
+    series.seasons.forEach(function (season, i) {
+      season.episodes.forEach(function (ep, j) { if (ep.id === id) { series.season = i; series.at = j; } });
+    });
+  }
+  // The episode after (by: 1) or before (-1) one, over the seasons; the specials, listed last, do not follow the last season.
+  function besideEpisode(id, by) {
+    var all = [], found = -1;
+    series.seasons.forEach(function (season) {
+      season.episodes.forEach(function (ep) {
+        if (ep.id === id) found = all.length;
+        all.push({ s: season.s, ep: ep });
+      });
+    });
+    var other = found === -1 ? null : all[found + by];
+    return other && !!other.s === !!all[found].s ? other : null;
+  }
+  function renderSeries() {
+    var box = $('seasons'), list = $('episodes'), eps = episodes(), top = Math.max(0, Math.min(series.at - 2, eps.length - EPISODES));
+    $('sFacts').textContent = factsOf(series.tile, series.info);
+    box.textContent = list.textContent = '';
+    // The seasons around the one in focus: a long series has more than the line holds.
+    var first = Math.max(0, Math.min(series.season - 3, series.seasons.length - 7));
+    series.seasons.slice(first, first + 7).forEach(function (season, n) {
+      var d = el('season' + (first + n === series.season ? ' on' : ''), season.s ? t('home.series.season', 'Season {n}', { n: season.s }) : t('home.series.specials', 'Specials'));
+      d.onclick = function () { pickSeason(first + n); };
+      box.appendChild(d);
+    });
+    eps.slice(top, top + EPISODES).forEach(function (ep, n) {
+      var at = series.eps[ep.id], d = el('episode' + (top + n === series.at ? ' on' : ''));
+      d.appendChild(el('num', String(ep.e)));
+      d.appendChild(el('ename', ep.n || t('home.series.episode', 'Episode {n}', { n: ep.e })));
+      d.appendChild(el('len', (at && at[0] < 0 ? '✓  ' : '') + (ep.secs ? t('home.films.minutes', '{n} min', { n: Math.max(1, Math.round(ep.secs / 60)) }) : '')));
+      if (at && at[0] > 0 && at[1]) {
+        var bar = el('ebar'), done = document.createElement('b');
+        done.style.width = Math.min(100, Math.round(at[0] / at[1] * 100)) + '%';
+        bar.appendChild(done);
+        d.appendChild(bar);
+      }
+      d.onclick = function () { series.at = top + n; renderSeries(); openEpisode(); };
+      list.appendChild(d);
+    });
+    var ep = eps[series.at], place = ep && series.eps[ep.id];
+    $('eName').textContent = ep ? (ep.n || t('home.series.episode', 'Episode {n}', { n: ep.e })) : '';
+    $('ePlot').textContent = ep && ep.plot || '';
+    $('eHint').textContent = ep && place && place[0] > 0 ? t('home.films.resume', 'Continue from {time}', { time: clock(place[0]) }) : '';
+    $('sHints').style.display = ep ? '' : 'none';
+    $('sForget').style.display = series.last ? '' : 'none';
+    var src = ep && ep.p || '';
+    if ($('ePicture').src !== src) {
+      $('ePicture').src = src;
+      $('ePicture').textContent = '';
+      picture($('ePicture'), src);
+    }
+  }
+  // A season opens on the episode to go on with, else on its first not watched.
+  function pickSeason(i) {
+    series.season = Math.max(0, Math.min(series.seasons.length - 1, i));
+    series.at = 0;
+    var eps = episodes(), last = -1, fresh = -1;
+    eps.forEach(function (ep, j) {
+      if (series.last && ep.id === series.last.id) last = j;
+      if (fresh === -1 && !(series.eps[ep.id] && series.eps[ep.id][0] < 0)) fresh = j;
+    });
+    series.at = last !== -1 ? last : Math.max(0, fresh);
+    renderSeries();
+  }
+  function openEpisode(restart) {
+    var ep = episodes()[series.at], at = ep && series.eps[ep.id];
+    if (ep) playEpisode(series.seasons[series.season].s, ep, !restart && at && at[0] > 0 ? at[0] : 0);
+  }
+  function playEpisode(s, ep, pos) {
+    var f = series.tile;
+    openPlayer({ id: ep.id, pl: f.pl, x: ep.x, n: f.n + '  ·  ' + numberOf({ s: s, e: ep.e }) + (ep.n ? '  ·  ' + ep.n : ''), dur: 0, episode: { id: ep.id, s: s, e: ep.e } }, pos);
+  }
+  // Tells the server of an episode, and keeps the page in step with what it makes of it.
+  function sendEpisode(episode, body) {
+    var f = series.tile, next = besideEpisode(episode.id, 1), going = series.last && series.last.id === episode.id;
+    var after = next && { id: next.ep.id, s: next.s, e: next.ep.e };
+    body.pl = f.pl;
+    body.series = { id: f.id, n: f.n, c: f.c, y: f.y, r: f.r, p: f.p };
+    body.episode = episode;
+    if (after) body.next = after;
+    post('/api/iptv/vod/progress', body);
+    var marking = typeof body.seen === 'boolean', over = marking ? body.seen : body.dur > 0 && body.pos >= body.dur * 0.95;
+    if (over) series.eps[episode.id] = [-1, body.dur || 0];
+    else if (marking || body.pos < 60) delete series.eps[episode.id];
+    else series.eps[episode.id] = [Math.floor(body.pos), body.dur];
+    if (!marking && body.pos < 60 && !going) return;
+    if (!marking || going) series.last = !over ? episode : after;
+    at.stale = true;
+  }
+  function seriesKey(k) {
+    var eps = episodes(), ep = eps[series.at];
+    if (k === KEY.back || k === KEY.esc) {
+      series = null;
+      showBrowse();
+      return refreshStale();
+    }
+    if (!ep) return;
+    if (k === KEY.up) series.at = Math.max(0, series.at - 1);
+    else if (k === KEY.down) series.at = Math.min(eps.length - 1, series.at + 1);
+    else if (k === KEY.chUp) series.at = Math.max(0, series.at - EPISODE_JUMP);
+    else if (k === KEY.chDown) series.at = Math.min(eps.length - 1, series.at + EPISODE_JUMP);
+    else if (k === KEY.left) { if (series.season > 0) pickSeason(series.season - 1); return; }
+    else if (k === KEY.right) { if (series.season < series.seasons.length - 1) pickSeason(series.season + 1); return; }
+    else if (k === KEY.ok || k === KEY.play) return openEpisode();
+    else if (k === KEY.blue) return openEpisode(true);
+    else if (k === KEY.red && series.last) {
+      post('/api/iptv/vod/progress', { pl: series.tile.pl, series: { id: series.tile.id }, forget: true });
+      series.last = null;
+      eachCopy(series.tile, function (x) { x.ep = null; x.pos = 0; });
+      at.stale = true;
+    }
+    else if (k === KEY.green) {
+      var had = series.eps[ep.id];
+      sendEpisode({ id: ep.id, s: series.seasons[series.season].s, e: ep.e }, { seen: !(had && had[0] < 0), dur: had && had[1] || ep.secs || 0 });
+    } else return;
+    renderSeries();
+  }
+
+  // ---------------------------------------------------------------- the next episode
+
+  // At an episode's end: the next plays by itself unless Back is pressed.
+  function follow(ended) {
+    var next = besideEpisode(ended.id, 1);
+    if (!next) return showDetail();
+    goToEpisode(next.ep.id);
+    following = { next: next, left: NEXT_S, timer: setInterval(function () {
+      if (--following.left <= 0) return playFollowing();
+      sayFollowing();
+    }, 1000) };
+    show('player');
+    sayFollowing();
+  }
+  function sayFollowing() {
+    var n = following.next;
+    note(t('home.series.next', 'Next: {episode}\nPlays in {n} s. OK plays it now, Back stops here.', {
+      episode: numberOf({ s: n.s, e: n.ep.e }) + (n.ep.n ? '  ·  ' + n.ep.n : ''), n: following.left }));
+  }
+  function stopFollowing() {
+    if (following) clearInterval(following.timer);
+    following = null;
+    note('');
+  }
+  function playFollowing() {
+    var next = following.next;
+    stopFollowing();
+    playEpisode(next.s, next.ep, 0);
+  }
+  // CH+ and CH-: on to the next or the one before, wherever this one is.
+  function changeEpisode(by) {
+    var was = play && play.film.episode, other = was && besideEpisode(was.id, by);
+    if (!other) return poke();
+    closePlayer();
+    goToEpisode(other.ep.id);
+    var at = series.eps[other.ep.id];
+    playEpisode(other.s, other.ep, at && at[0] > 0 ? at[0] : 0);
+  }
+
   // ---------------------------------------------------------------- player
 
   function clock(s) {
@@ -483,13 +709,15 @@
 
   function openPlayer(f, pos) {
     closePlayer();
+    seriesNote('');
     var v = $('video'), mine = play = { film: f, pos: pos, dur: f.dur || 0, started: false, seekTo: null, seekStep: 0, seekAt: 0, sounds: null,
       timers: [], osdTimer: null, seekTimer: null, startTimer: null, ended: false };
     $('oTitle').textContent = f.n;
+    $('oHint').style.display = f.episode ? '' : 'none';
     show('player');
     note(t('home.films.starting', 'Starting…'));
     renderOsd();
-    get('/api/iptv/vod/play?pl=' + encodeURIComponent(f.pl) + '&id=' + encodeURIComponent(f.id) + '&ext=' + encodeURIComponent(f.x || 'mp4'), function (r) {
+    ask('/play', '&pl=' + encodeURIComponent(f.pl) + '&id=' + encodeURIComponent(f.id) + '&ext=' + encodeURIComponent(f.x || 'mp4'), function (r) {
       if (play !== mine) return;
       if (!r || !r.ok) return failed(0);
       v.onloadedmetadata = function () {
@@ -516,8 +744,11 @@
       v.onended = function () {
         if (play !== mine) return;
         mine.ended = true;
+        // A file that never gave its length has been watched to its end all the same.
+        if (!mine.dur) mine.dur = v.duration > 0 && isFinite(v.duration) ? v.duration : Math.max(60, mine.pos);
         closePlayer();
-        showDetail();
+        if (f.episode) follow(f.episode);
+        else showDetail();
       };
       v.onerror = function () { if (play === mine) failed(v.error ? v.error.code : 0); };
       v.src = r.url;
@@ -536,13 +767,15 @@
     var had = play.started;
     closePlayer();
     showDetail();
-    $('dFacts').textContent = had ? t('home.films.lost', 'The film stopped. The provider may have ended the connection.') :
+    $(SERIES ? 'sNote' : 'dFacts').textContent = had ? SERIES ? t('home.series.lost', 'The episode stopped. The provider may have ended the connection.') : t('home.films.lost', 'The film stopped. The provider may have ended the connection.') :
+      SERIES ? t('home.series.noPlay', 'The TV could not play this episode ({ext}, code {code}).', { ext: String(f.x || '').toUpperCase(), code: code }) :
       t('home.films.noPlay', 'The TV could not play this film ({ext}, code {code}).', { ext: String(f.x || '').toUpperCase(), code: code });
   }
 
   function saveProgress() {
     if (!play || !play.started) return;
     var f = play.film, pos = play.ended ? play.dur : play.pos, dur = play.dur;
+    if (f.episode) return sendEpisode(f.episode, { pos: pos, dur: dur || 0 });
     post('/api/iptv/vod/progress', { pl: f.pl, film: f, pos: pos, dur: dur || 0 });
     var over = dur > 0 && pos >= dur * 0.95;
     eachCopy(f, function (x) {
@@ -654,7 +887,7 @@
   function renderSounds() {
     var box = $('sounds'), s = play.sounds;
     box.textContent = '';
-    if (s.list.length < 2) box.appendChild(el('mi', t('home.films.oneSound', 'This film has one sound track.')));
+    if (s.list.length < 2) box.appendChild(el('mi', t('home.films.onlySound', 'There is one sound track.')));
     else s.list.forEach(function (x, i) {
       var d = el('mi' + (i === s.at ? ' on' : ''), (i === s.on ? '✓  ' : '') + (langName(x.language) || t('home.films.track', 'Track {n}', { n: i + 1 })) + (x.label ? '  ·  ' + x.label : ''));
       d.onclick = function () { s.at = i; pickSound(); };
@@ -673,6 +906,11 @@
   }
 
   function playerKey(k) {
+    if (following) {
+      if (k === KEY.ok || k === KEY.play || k === KEY.chUp) playFollowing();
+      else if (k === KEY.back || k === KEY.esc || k === KEY.stop) { stopFollowing(); showDetail(); }
+      return;
+    }
     if (play && play.sounds) {
       var s = play.sounds;
       if (k === KEY.up) s.at = Math.max(0, s.at - 1);
@@ -689,13 +927,22 @@
     else if (k === KEY.left || k === KEY.rewind) seek(-1);
     else if (k === KEY.right || k === KEY.forward) seek(1);
     else if (k === KEY.green) openSounds();
+    else if (k === KEY.chUp) changeEpisode(1);
+    else if (k === KEY.chDown) changeEpisode(-1);
     else if (k === KEY.up || k === KEY.down) poke();
   }
 
   // ---------------------------------------------------------------- the page
 
+  function stopPlaying() {
+    if (!play && !following) return;
+    stopFollowing();
+    closePlayer();
+    showDetail();
+  }
+
   function leave() {
-    if (play) { closePlayer(); showDetail(); }
+    stopPlaying();
     window.close();
   }
 
@@ -705,6 +952,7 @@
     if (menu) menuKey(k);
     else if (view === 'browse') browseKey(k);
     else if (view === 'detail') detailKey(k);
+    else if (view === 'series') seriesKey(k);
     else if (view === 'player') playerKey(k);
     else if (view === 'message') {
       if (k === KEY.back || k === KEY.esc) leave();
@@ -716,7 +964,7 @@
     clearTimeout(searchTimer);
     searchTimer = setTimeout(runSearch, 600);
   });
-  $('video').addEventListener('click', function () { pause(); });
+  $('video').addEventListener('click', function () { if (following) playFollowing(); else pause(); });
   document.addEventListener('mousemove', function () { if (view === 'player') poke(); });
 
   // The app opened again: for the films, which are here, or for its channels.
@@ -747,7 +995,23 @@
     });
   }
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden && play) { closePlayer(); showDetail(); }
+    if (document.hidden) stopPlaying();
+  });
+  /*
+   * Opened again with this page still up: the app comes forward only when it
+   * asks (appinfo.json), and may be asked for the other kind, or the channels.
+   */
+  document.addEventListener('webOSRelaunch', function () {
+    var p = {}, sys = /** @type {any} */ (window).webOSSystem || /** @type {any} */ (window).PalmSystem;
+    try { p = JSON.parse(/** @type {any} */ (window).PalmSystem.launchParams || '{}') || {}; } catch (e) {}
+    try { if (sys && sys.activate) sys.activate(); } catch (e) {}
+    opened = Date.now();
+    seenFront = false;
+    var want = p.glasshouse === 'films' ? 'vod' : p.glasshouse;
+    if (want === KIND) return;
+    closePlayer();
+    location.replace(want === 'vod' || want === 'series' ? '/assets/vod.html?kind=' + p.glasshouse + '&t=' + Date.now() :
+      '/assets/home.html?mode=iptv&t=' + Date.now() + (want === 'guide' ? '&guide=1' : ''));
   });
   window.addEventListener('pagehide', closePlayer);
   window.addEventListener('resize', fit);
@@ -755,5 +1019,5 @@
   fit();
   beat();
   loadOverview();
-  /** @type {any} */ (window).TVWebFilms = { state: function () { return { view: view, row: at.row, rows: list(), search: !!search, menu: menu, play: play }; } };
+  /** @type {any} */ (window).TVWebFilms = { state: function () { return { view: view, row: at.row, rows: list(), search: !!search, menu: menu, play: play, series: series, following: following }; } };
 })();

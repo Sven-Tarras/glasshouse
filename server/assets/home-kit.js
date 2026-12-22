@@ -326,7 +326,8 @@
      * favourite, radio, locked, playable }, and an empty list without IPTV.
      * guide(cb) opens the IPTV guide, last(cb) answers the id of the channel
      * played full screen last (or null), and resume(cb) plays it, or opens
-     * the guide where there is none. films(cb) opens the film page.
+     * the guide where there is none. films(cb)
+     * opens the film page, and series(cb) that of the series.
      */
     iptv: {
       channels: function (cb) {
@@ -356,6 +357,10 @@
       films: function (cb) {
         cb = done(cb);
         request('POST', '/api/iptv/vod/open', {}, function (err) { cb(err || null); });
+      },
+      series: function (cb) {
+        cb = done(cb);
+        request('POST', '/api/iptv/vod/open', { kind: 'series' }, function (err) { cb(err || null); });
       },
       // Live TV: the channel played last, else the guide.
       resume: function (cb) {

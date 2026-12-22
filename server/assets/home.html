@@ -5234,8 +5234,11 @@ html[lang="vi"] #srcTitle,html[lang="vi"] #plMode,html[lang="vi"] #pvMode,html[l
     }
     location.reload();
   }
+  // 'films' or 'series' where the launch asked for their page, else ''.
   function launchedForFilms() {
-    try { return (JSON.parse(window.PalmSystem.launchParams || '{}') || {}).glasshouse === 'films'; } catch (e) { return false; }
+    var p = {};
+    try { p = JSON.parse(window.PalmSystem.launchParams || '{}') || {}; } catch (e) {}
+    return p.glasshouse === 'films' || p.glasshouse === 'series' ? p.glasshouse : '';
   }
   function guideLaunch(atLoad) {
     var p = {};
@@ -7114,6 +7117,10 @@ html[lang="vi"] #srcTitle,html[lang="vi"] #plMode,html[lang="vi"] #pvMode,html[l
   document.addEventListener('click', onClick);
   var GUIDE_TOGGLE_GAP_MS = 600, guideToggledAt = 0, keysPressed = 0, keysAtToggle = -1;
   document.addEventListener('keydown', function () { keysPressed++; }, true);
+  function comeForward() {
+    var sys = window.webOSSystem || window.PalmSystem;
+    try { if (sys && sys.activate) sys.activate(); } catch (e) {}
+  }
   // Home pressed with the view already open reaches it as a relaunch.
   document.addEventListener('webOSRelaunch', function (ev) {
     var detail = (ev && ev.detail) || {};
@@ -7122,15 +7129,13 @@ html[lang="vi"] #srcTitle,html[lang="vi"] #plMode,html[lang="vi"] #pvMode,html[l
     // Asked for the films with the app already open on its channels.
     if (iptvAppMode && launchedForFilms()) {
       if (iptv.player.open) iptv.closePlayer();
-      return location.replace('/assets/vod.html?t=' + Date.now());
+      comeForward();
+      return location.replace('/assets/vod.html?kind=' + launchedForFilms() + '&t=' + Date.now());
     }
     // The Glasshouse IPTV app handles its relaunch (appinfo.json), so it
     // comes forward only when it asks: opened again in the moment before it
     // closes itself behind another app, it would otherwise stay hidden.
-    if (iptvAppMode) {
-      var sys = window.webOSSystem || window.PalmSystem;
-      try { if (sys && sys.activate) sys.activate(); } catch (e) {}
-    }
+    if (iptvAppMode) comeForward();
     guideLaunch();
     // Opened again over the channel playing: it stays, without the guide over it.
     if (openingLast() && iptv.player.open) {

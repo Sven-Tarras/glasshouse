@@ -3335,12 +3335,12 @@ function openInternetTv(cb, opts) {
   });
 }
 
-// Opens the film page (assets/vod.html), which the Glasshouse IPTV app shows whichever Home is in use.
-function openFilms(cb) {
+// Opens the page of films or series (assets/vod.html), which the Glasshouse IPTV app shows whichever Home is in use.
+function openFilms(series, cb) {
   if (!tvAwake()) return cb({ ok: false, error: msg('srv.iptv.tvStandby', 'The TV is in standby') });
   ensureIptvApp(function (ok) {
     if (!ok) return cb({ ok: false, error: msg('srv.iptv.appInstallFailed', 'Glasshouse IPTV could not be put on the TV. Try again in a moment.') });
-    launch(IPTV_APP, { glasshouse: 'films' }, cb);
+    launch(IPTV_APP, { glasshouse: series ? 'series' : 'films' }, cb);
   });
 }
 

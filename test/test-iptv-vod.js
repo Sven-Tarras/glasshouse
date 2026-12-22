@@ -1,5 +1,5 @@
 /**
- * test/test-iptv-vod.js - an Xtream account's films: their names tidied, the
+ * test/test-iptv-vod.js - an Xtream account's films and series: their names tidied, the
  * list read by a real worker from a local provider, its pages, search,
  * details and play link, hidden categories and where a film was left
  */
@@ -29,6 +29,12 @@ var job = require('../server/lib/iptv-vod-job');
   assert.strictEqual(job.posterUrl('http://img.test/a".jpg'), '');
   assert.strictEqual(job.filmOf({ stream_id: '../1', name: 'x' }), null, 'only a number is an id');
   assert.deepEqual(job.infoOf({ info: [] }), {}, 'a panel that knows nothing');
+  assert.deepEqual(['DE - Harbour S01 E02 - The Quay', 'Harbour S01E02', 'Folge 3', 'The Pilot'].map(job.episodeName), ['The Quay', '', '', 'The Pilot']);
+  var got = job.episodesOf({ info: { plot: 'P', cover: 'http://img.test/c.jpg' }, episodes: [[{ id: 1, episode_num: 1, season: 0 }], [{ id: '3', episode_num: '2' }, { id: '2', episode_num: '1', title: 'X S01E01 - Go', info: { duration: '00:41:00' } }, { id: 'x' }]] });
+  assert.deepEqual(got, { info: { plot: 'P', poster: 'http://img.test/c.jpg' }, seasons: [
+    { s: 1, episodes: [{ id: '2', e: 1, x: 'mp4', n: 'Go', secs: 2460 }, { id: '3', e: 2, x: 'mp4' }] }, { s: 0, episodes: [{ id: '1', e: 1, x: 'mp4' }] }] },
+    'seasons in an array, episodes in order, the specials last');
+  assert.deepEqual(job.episodesOf({ episodes: [] }).seasons, [], 'none yet');
   console.log('  ✓ names, posters and records are read');
 })();
 
@@ -56,6 +62,9 @@ var provider = http.createServer(function (req, res) {
     list.push({ stream_id: 900, name: 'Late', category_id: '8', added: '999999', container_extension: 'mp4' });
     return json(list);
   }
+  if (action === 'get_series_categories') return json([{ category_id: '7', category_name: 'Drama' }]);
+  if (action === 'get_series') return json([{ series_id: 40, name: 'DE - Tides (2010)', category_id: '7', last_modified: '10', cover: 'http://img.test/s.jpg' }, { series_id: 41, name: 'Late Tides', category_id: '7', last_modified: '20' }]);
+  if (action === 'get_series_info') return json({ info: { plot: 'Of tides.' }, episodes: { '1': [{ id: '501', episode_num: 1, title: 'Tides S01E01 - Ebb', container_extension: 'mkv', season: 1 }, { id: '502', episode_num: 2, container_extension: 'mkv', season: 1 }] } });
   if (action === 'get_vod_info') return json({ info: { plot: 'A harbour.', duration_secs: 5400, audio: { codec_name: 'eac3', channels: 6 }, video: { codec_name: 'hevc', width: 3840 } } });
   res.writeHead(404); res.end();
 });
@@ -80,46 +89,50 @@ function check() {
   waiting = null;
   setImmediate(cb);
 }
-var guard = setTimeout(function () { throw new Error('no answer: ' + JSON.stringify(iptv.vod(false))); }, 30000);
+var guard = setTimeout(function () { throw new Error('no answer: ' + JSON.stringify(iptv.vod('vod', false))); }, 30000);
 
 provider.listen(0, '127.0.0.1', function () {
   iptv.init({ stateDir: stateDir, clients: function () { return [CURL]; }, onChange: check, catchupMs: 3600000 });
   iptv.start();
-  assert.strictEqual(iptv.vod(false).state, 'none', 'no account, no films');
+  assert.strictEqual(iptv.vod('vod', false).state, 'none', 'no account, no films');
   iptv.playlistsAction({ action: 'add', kind: 'xtream', server: 'http://127.0.0.1:' + provider.address().port, user: 'sven', pass: 'pa ss' }, function (r) {
     assert.ok(r.ok, JSON.stringify(r));
     var id = r.id;
     when(function () { return iptv.status().playlists[0].channels === 1 || !!iptv._state().current[id].snap; }, function () {
-      assert.strictEqual(iptv.vod(false).state, 'off');
+      assert.strictEqual(iptv.vod('vod', false).state, 'off');
       assert.ok(!asked.get_vod_streams, 'not read before the owner asks for them');
       iptv.setVod({ on: true });
-      when(function () { return iptv.vod(false).state === 'ready'; }, function () { read(id); });
+      when(function () { return iptv.vod('vod', false).state === 'ready'; }, function () { read(id); });
     });
   });
 });
 
 function read(id) {
-  var all = iptv.vod(false), tv = iptv.vod(true);
+  var all = iptv.vod('vod', false), tv = iptv.vod('vod', true);
   assert.strictEqual(all.total, FILMS + 1);
   assert.deepEqual(all.categories.map(function (c) { return [c.name, c.count, !!c.hidden]; }), [['Drama', 130, false], ['XXX', 1, true]], 'an empty category is left out, one for adults hidden');
   assert.deepEqual(tv.categories.map(function (c) { return c.id; }), ['7'], 'the film page has only those shown');
-  var first = iptv.vodPage(id, '7', 0), last = iptv.vodPage(id, '7', 2);
+  var first = iptv.vodPage('vod', id, '7', 0), last = iptv.vodPage('vod', id, '7', 2);
   assert.strictEqual(first.items.length, 60);
   assert.deepEqual(first.items[0], { id: '229', n: 'Harbour 129', c: '7', x: 'mkv', y: 2001, r: 7.3, p: 'http://img.test/129.jpg', pl: id }, 'the newest first');
   assert.strictEqual(last.items.length, 10);
-  assert.strictEqual(iptv.vodPage(id, '7', 3).ok, false);
-  assert.strictEqual(iptv.vodPage(id, '../../config', 0).ok, false, 'a category is no path');
-  assert.strictEqual(iptv.vodPage(id, 'new', 0).items[0].n, 'Harbour 129', 'a hidden category\'s film is not among the new ones');
+  assert.strictEqual(iptv.vodPage('vod', id, '7', 3).ok, false);
+  assert.strictEqual(iptv.vodPage('vod', id, '../../config', 0).ok, false, 'a category is no path');
+  assert.strictEqual(iptv.vodPage('vod', id, 'new', 0).items[0].n, 'Harbour 129', 'a hidden category\'s film is not among the new ones');
   assert.ok(iptv.setVod({ pl: id, id: '8', hidden: false }).ok);
-  assert.strictEqual(iptv.vodPage(id, 'new', 0).items[0].n, 'Late', 'shown again, it is');
+  assert.strictEqual(iptv.vodPage('vod', id, 'new', 0).items[0].n, 'Late', 'shown again, it is');
   assert.ok(iptv.setVod({ pl: id, id: '8', hidden: true }).ok);
+  assert.ok(iptv.setVod({ pl: id, id: '7', notNew: true }).ok);
+  assert.strictEqual(iptv.vodPage('vod', id, 'new', 0).items.length, 0, 'left out of the new ones');
+  assert.strictEqual(iptv.vodPage('vod', id, '7', 0).items.length, 60, 'its own row stays');
+  assert.ok(iptv.setVod({ pl: id, id: '7', notNew: false }).ok);
   console.log('  ✓ films are read by category, newest first, with the hidden left out');
 
-  assert.strictEqual(iptv.vodPlay(id, '1/../2', 'mkv'), null);
-  assert.strictEqual(iptv.vodPlay(id, '229', 'm/k'), null);
+  assert.strictEqual(iptv.vodPlay('vod', id, '1/../2', 'mkv'), null);
+  assert.strictEqual(iptv.vodPlay('vod', id, '229', 'm/k'), null);
   var closed = 0;
   iptv._accountRelays()[id] = [{ chan: 'x5', stop: function () { closed++; } }];
-  assert.strictEqual(iptv.vodPlay(id, '229', 'mkv').url, 'http://127.0.0.1:' + provider.address().port + '/movie/sven/pa%20ss/229.mkv');
+  assert.strictEqual(iptv.vodPlay('vod', id, '229', 'mkv').url, 'http://127.0.0.1:' + provider.address().port + '/movie/sven/pa%20ss/229.mkv');
   assert.strictEqual(closed, 1, 'a channel relayed from the account gives way');
   delete iptv._accountRelays()[id];
   console.log('  ✓ a film\'s link is the account\'s, and its channels give way to it');
@@ -127,18 +140,18 @@ function read(id) {
   var film = first.items[0];
   assert.strictEqual(iptv.setVodProgress({ pl: id, film: film, pos: 20, dur: 5400 }).kept, false, 'only looked into');
   assert.ok(iptv.setVodProgress({ pl: id, film: film, pos: 600, dur: 5400 }).kept);
-  assert.strictEqual(iptv.vodPlay(id, '229', 'mkv').pos, 600);
-  assert.strictEqual(iptv.vod(true).continuing[0].n, 'Harbour 129');
-  assert.strictEqual(iptv.vodPage(id, '7', 0).items[0].pos, 600);
+  assert.strictEqual(iptv.vodPlay('vod', id, '229', 'mkv').pos, 600);
+  assert.strictEqual(iptv.vod('vod', true).continuing[0].n, 'Harbour 129');
+  assert.strictEqual(iptv.vodPage('vod', id, '7', 0).items[0].pos, 600);
   iptv.setVodProgress({ pl: id, film: film, pos: 5300, dur: 5400 });
-  assert.strictEqual(iptv.vod(true).continuing.length, 0, 'watched to its credits');
-  assert.strictEqual(iptv.vodPage(id, '7', 0).items[0].seen, true);
+  assert.strictEqual(iptv.vod('vod', true).continuing.length, 0, 'watched to its credits');
+  assert.strictEqual(iptv.vodPage('vod', id, '7', 0).items[0].seen, true);
   iptv.setVodProgress({ pl: id, film: film, forget: true });
-  assert.strictEqual(iptv.vodPage(id, '7', 0).items[0].seen, undefined);
+  assert.strictEqual(iptv.vodPage('vod', id, '7', 0).items[0].seen, undefined);
   assert.strictEqual(iptv.setVodProgress({ pl: '../x', film: film, pos: 600 }).ok, false);
   console.log('  ✓ where a film was left is kept until it is finished');
 
-  iptv.vodSearch(id, 'harbour 12', function (r) {
+  iptv.vodSearch('vod', id, 'harbour 12', function (r) {
     assert.deepEqual([r.ok, r.total, r.items[0].n], [true, 12, 'Harbour 12'], 'the name itself first: ' + JSON.stringify(r).slice(0, 200));
     iptv.vodInfo(id, '229', function (i) {
       assert.deepEqual(i, { ok: true, info: { plot: 'A harbour.', seconds: 5400, width: 3840, video: 'hevc', audio: 'eac3', channels: 6 } });
@@ -146,17 +159,44 @@ function read(id) {
       refuse = true;
       iptv.setVod({ on: true });
       when(function () { var p = iptv._state().config.playlists[0]; return p.state.vod && p.state.vod.error; }, function () {
-        assert.strictEqual(iptv.vod(false).state, 'ready', 'the last list stays');
+        assert.strictEqual(iptv.vod('vod', false).state, 'ready', 'the last list stays');
         assert.ok(!iptv._state().config.playlists[0].loginRefused, 'films refused leave the account\'s channels alone');
         assert.strictEqual(iptv.setVod({ on: false }).state, 'off');
-        assert.strictEqual(iptv.vodPage(id, '7', 0).ok, false);
+        assert.strictEqual(iptv.vodPage('vod', id, '7', 0).ok, false);
         console.log('  ✓ a refusal of the films keeps the last list, and the channels');
-        clearTimeout(guard);
-        iptv.stop();
-        provider.close();
-        console.log('ALL test-iptv-vod.js assertions passed!\n');
-        process.exit(0);
+        iptv.setVod({ kind: 'series', on: true });
+        when(function () { return iptv.vod('series', false).state === 'ready'; }, function () { series(id); });
       });
     });
+  });
+}
+
+function series(id) {
+  var items = iptv.vodPage('series', id, '7', 0).items;
+  assert.deepEqual(items, [{ id: '41', n: 'Late Tides', c: '7', pl: id }, { id: '40', n: 'Tides', c: '7', y: 2010, p: 'http://img.test/s.jpg', pl: id }]);
+  assert.strictEqual(iptv.vod('vod', false).state, 'off', 'the films have a switch of their own');
+  assert.strictEqual(iptv.vodPlay('series', id, '501', 'mkv').url, 'http://127.0.0.1:' + provider.address().port + '/series/sven/pa%20ss/501.mkv');
+  assert.strictEqual(iptv.vodPlay('other', id, '501', 'mkv'), null);
+  var one = { id: '501', s: 1, e: 1 }, two = { id: '502', s: 1, e: 2 };
+  function at(body) { body.pl = id; body.series = items[1]; return iptv.setVodProgress(body); }
+  function going() { return iptv.vod('series', true).continuing.map(function (f) { return [f.id, f.ep.id, f.pos || 0]; }); }
+  assert.strictEqual(at({ episode: one, next: two, pos: 10, dur: 2400 }).kept, false, 'only looked into');
+  at({ episode: one, next: two, pos: 600, dur: 2400 });
+  assert.deepEqual(going(), [['40', '501', 600]]);
+  at({ episode: one, next: two, pos: 2390, dur: 2400 });
+  assert.deepEqual(going(), [['40', '502', 0]], 'the next episode is up');
+  iptv.seriesInfo(id, '40', function (r) {
+    assert.deepEqual(r, { ok: true, info: { plot: 'Of tides.' }, seasons: [{ s: 1, episodes: [{ id: '501', e: 1, x: 'mkv', n: 'Ebb' }, { id: '502', e: 2, x: 'mkv' }] }], last: two, eps: { 501: [-1, 2400] } });
+    at({ episode: two, pos: 2390, dur: 2400 });
+    assert.deepEqual(going(), [], 'watched to the last episode');
+    at({ episode: one, next: two, seen: false });
+    assert.deepEqual(iptv.vod('series', true).continuing, [], 'a mark taken off starts nothing');
+    assert.strictEqual(at({ episode: { id: '../1', s: 1, e: 1 }, pos: 600 }).ok, false);
+    console.log('  ✓ series are read, and go on with the next episode');
+    clearTimeout(guard);
+    iptv.stop();
+    provider.close();
+    console.log('ALL test-iptv-vod.js assertions passed!\n');
+    process.exit(0);
   });
 }

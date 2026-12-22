@@ -1,16 +1,20 @@
 /*
- * lib/iptv-vod-job.js - an Xtream account's films, read in the IPTV worker
+ * lib/iptv-vod-job.js - an Xtream account's films and series, read in the
+ * IPTV worker
  *
- * Three jobs of lib/iptv-worker, which hands them its downloads and files:
- *   - vod: the account's film categories and films, published as small files
- *     the server and the film page read a page at a time: index.json (the
- *     categories with their counts), new.json (the films added last), and
- *     c/<category>-<page>.json, newest first; all.jsonl is for the search.
- *   - vodsearch: films by name, over all.jsonl.
+ * Jobs of lib/iptv-worker, which hands them its downloads and files:
+ *   - vod and series: the account's categories and its films or series,
+ *     published as small files the server and the film page read a page at a
+ *     time: index.json (the categories with their counts), new.json (those
+ *     added last), and c/<category>-<page>.json, newest first; all.jsonl is
+ *     for the search.
+ *   - vodsearch: films or series by name, over all.jsonl.
  *   - vodinfo: one film's description, cast, length and formats.
+ *   - seriesinfo: one series' description, seasons and episodes.
  *
  * A film: { id, n: name, c: category, x: file extension, y: year, r: rating
- * of 10, p: poster, t: quality marks }, each but the first four only where known.
+ * of 10, p: poster, t: quality marks }, each but the first four only where
+ * known. A series is the same without x.
  *
  * Strict ES5: runs on node 0.12.
  */
@@ -28,6 +32,9 @@ var INDEX_BYTES = 512 * 1024;
 var PAGE_BYTES = 96 * 1024;
 var NEW_BYTES = 384 * 1024;
 var INFO_BYTES = 24 * 1024;
+// A long-running series: its episodes' descriptions are left out where they would not fit.
+var EPISODES_MAX = 3000;
+var EPISODES_BYTES = 768 * 1024;
 
 var TAG = '(?:4K|UHD|FHD|HD|SD|HDR10\\+?|HDR|DV|HEVC|H\\.?26[45]|2160p|1080p|720p|3D)';
 var TAIL_TAGS = new RegExp('[\\s,|-]*[\\[(]?\\b(' + TAG + '(?:[\\s,/|+-]+' + TAG + ')*)[\\])]?\\s*$', 'i');
@@ -80,10 +87,19 @@ function extension(v) {
 
 // One record of get_vod_streams as a film, or null.
 function filmOf(s) {
-  if (!s || typeof s !== 'object' || !/^\d{1,12}$/.test(String(s.stream_id))) return null;
+  var film = itemOf(s, 'stream_id');
+  if (film) film.x = extension(s.container_extension);
+  return film;
+}
+
+// One record of get_series as a series, or null.
+function seriesOf(s) { return itemOf(s, 'series_id'); }
+
+function itemOf(s, idField) {
+  if (!s || typeof s !== 'object' || !/^\d{1,12}$/.test(String(s[idField]))) return null;
   var t = tidyTitle(s.name || s.title);
   if (!t.name) return null;
-  var film = /** @type {any} */ ({ id: String(s.stream_id), n: t.name, c: categoryId(s.category_id), x: extension(s.container_extension) });
+  var film = /** @type {any} */ ({ id: String(s[idField]), n: t.name, c: categoryId(s.category_id) });
   var year = t.year || parseInt(s.year || String(s.releaseDate || s.release_date || '').slice(0, 4), 10);
   if (year > 1880 && year < 2100) film.y = year;
   var rating = parseFloat(s.rating);
@@ -102,9 +118,13 @@ function isArray(v) { return Object.prototype.toString.call(v) === '[object Arra
  * eachLine, mkdirs, say and fail.
  */
 module.exports = function (tools) {
-  function vodJob(cb) {
+  var FILMS = { categories: 'get_vod_categories', list: 'get_vod_streams', added: 'added', of: filmOf };
+  // A series counts as new again once an episode is added.
+  var SERIES = { categories: 'get_series_categories', list: 'get_series', added: 'last_modified', of: seriesOf };
+
+  function listJob(what, cb) {
     var job = tools.job(), tmp = job.tmp, src = job.source;
-    tools.getJson(tools.api(src, 'get_vod_categories'), 8 * MB, function (err, cats) {
+    tools.getJson(tools.api(src, what.categories), 8 * MB, function (err, cats) {
       if (err) return cb(err);
       var names = {}, order = [];
       (isArray(cats) ? cats : []).forEach(function (c) {
@@ -128,14 +148,14 @@ module.exports = function (tools) {
         newest = newest.slice(0, keep);
       }
       var reader = new parse.JsonArrayReader(function (s) {
-        var film = filmOf(s);
+        var film = what.of(s);
         if (!film) return;
         if (!names.hasOwnProperty(film.c)) {
           if (order.length >= CATEGORIES_MAX) return;
           names[film.c] = '';
           order.push(film.c);
         }
-        var added = parseInt(s.added, 10) || 0, text = JSON.stringify(film), line = added + '\t' + text + '\n';
+        var added = parseInt(s[what.added], 10) || 0, text = JSON.stringify(film), line = added + '\t' + text + '\n';
         held[film.c] = (held[film.c] || '') + line;
         heldBytes += line.length;
         counts[film.c] = (counts[film.c] || 0) + 1;
@@ -144,9 +164,9 @@ module.exports = function (tools) {
         if (newest.length > NEW_KEEP * 4) trimNewest(NEW_KEEP);
         if (++total % 20000 === 0) tools.say({ progress: { entries: total } });
       });
-      tools.download(tools.api(src, 'get_vod_streams'), { maxBytes: 300 * MB, timeoutS: 600 }, reader, function (err2) {
+      tools.download(tools.api(src, what.list), { maxBytes: 300 * MB, timeoutS: 600 }, reader, function (err2) {
         if (err2) return cb(err2);
-        if (reader.notArray() !== null) return cb(tools.fail('format', { detail: 'films' }));
+        if (reader.notArray() !== null) return cb(tools.fail('format', { detail: what.list }));
         flush();
         var all = new tools.Writer(path.join(tmp, 'all.jsonl')), listed = [];
         order.forEach(function (id) {
@@ -206,7 +226,25 @@ module.exports = function (tools) {
     });
   }
 
-  return { vod: vodJob, vodsearch: searchJob, vodinfo: infoJob };
+  function seriesInfoJob(cb) {
+    var job = tools.job();
+    tools.getJson(tools.api(job.source, 'get_series_info', '&series_id=' + encodeURIComponent(job.id)), 8 * MB, function (err, doc) {
+      if (err) return cb(err);
+      var out = episodesOf(doc), json = JSON.stringify(out);
+      if (Buffer.byteLength(json, 'utf8') > EPISODES_BYTES) {
+        out.seasons.forEach(function (s) { s.episodes.forEach(function (e) { delete e.plot; delete e.p; }); });
+        json = JSON.stringify(out);
+      }
+      tools.writeLimited(job.out, json, EPISODES_BYTES);
+      cb(null, {});
+    });
+  }
+
+  return {
+    vod: function (cb) { listJob(FILMS, cb); },
+    series: function (cb) { listJob(SERIES, cb); },
+    vodsearch: searchJob, vodinfo: infoJob, seriesinfo: seriesInfoJob
+  };
 };
 
 function text(v, max) { return typeof v === 'string' || typeof v === 'number' ? parse.clip(String(v).replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, ''), max) : ''; }
@@ -221,11 +259,10 @@ function infoOf(doc) {
   put('genre', text(i.genre, 120));
   put('country', text(i.country, 80));
   put('year', parseInt(String(i.releasedate || i.release_date || i.year || '').slice(0, 4), 10) || 0);
-  var secs = parseInt(i.duration_secs, 10) || 0, hms = /^(\d+):(\d\d):(\d\d)$/.exec(String(i.duration || ''));
-  put('seconds', secs > 0 ? secs : hms ? +hms[1] * 3600 + +hms[2] * 60 + +hms[3] : 0);
+  put('seconds', secondsOf(i));
   put('rating', parseFloat(i.rating) > 0 && parseFloat(i.rating) <= 10 ? Math.round(parseFloat(i.rating) * 10) / 10 : 0);
   put('backdrop', posterUrl(isArray(i.backdrop_path) ? i.backdrop_path[0] : i.backdrop_path, true));
-  put('poster', posterUrl(i.movie_image || i.cover_big));
+  put('poster', posterUrl(i.movie_image || i.cover_big || i.cover));
   var v = i.video && !isArray(i.video) ? i.video : {}, a = i.audio && !isArray(i.audio) ? i.audio : {};
   put('width', parseInt(v.width, 10) || 0);
   put('height', parseInt(v.height, 10) || 0);
@@ -237,8 +274,59 @@ function infoOf(doc) {
   return out;
 }
 
+function secondsOf(i) {
+  var secs = parseInt(i.duration_secs, 10) || 0, hms = /^(\d+):(\d\d):(\d\d)$/.exec(String(i.duration || ''));
+  return secs > 0 ? secs : hms ? +hms[1] * 3600 + +hms[2] * 60 + +hms[3] : 0;
+}
+
+/*
+ * An episode's own name, without the series and its number, which providers
+ * write before it: "DE - Harbour S01 E02 - The Quay" is "The Quay", and
+ * "Harbour S01E02" has none.
+ */
+function episodeName(raw) {
+  var whole = tidyTitle(raw).name;
+  var m = /\bS\d{1,3}\s*[.x-]?\s*E\d{1,4}\b|\b\d{1,2}x\d{1,4}\b/i.exec(whole);
+  var name = (m ? whole.slice(m.index + m[0].length) : whole).replace(/^[\s|:.\u2013-]+|[\s|:\u2013-]+$/g, '');
+  return /^(?:folge|episode|ep\.?|e)?\s*\d*$/i.test(name) ? '' : name;
+}
+
+/*
+ * get_series_info's answer: { info, seasons: [{ s, episodes: [{ id, e: number,
+ * x: extension, n: name, plot, secs, p: picture }] }] }, in order, with the
+ * specials (season 0) last. Panels give the episodes by season, as an object
+ * or, where the seasons count from 0, an array.
+ */
+function episodesOf(doc) {
+  var given = doc && doc.episodes && typeof doc.episodes === 'object' ? doc.episodes : {}, seasons = {}, total = 0;
+  Object.keys(given).forEach(function (key) {
+    (isArray(given[key]) ? given[key] : []).forEach(function (raw, at) {
+      if (!raw || !/^\d{1,12}$/.test(String(raw.id)) || total >= EPISODES_MAX) return;
+      var s = parseInt(raw.season, 10);
+      if (!(s >= 0)) s = parseInt(key, 10) || 0;
+      var i = raw.info && !isArray(raw.info) ? raw.info : {};
+      var ep = /** @type {any} */ ({ id: String(raw.id), e: parseInt(raw.episode_num, 10) || at + 1, x: extension(raw.container_extension) });
+      var name = episodeName(raw.title), plot = text(i.plot, 400), picture = posterUrl(i.movie_image || i.cover_big), secs = secondsOf(i);
+      if (name) ep.n = name;
+      if (plot) ep.plot = plot;
+      if (picture) ep.p = picture;
+      if (secs) ep.secs = secs;
+      (seasons[s] = seasons[s] || []).push(ep);
+      total++;
+    });
+  });
+  var info = infoOf({ info: doc && doc.info });
+  ['video', 'audio', 'seconds', 'width', 'height'].forEach(function (k) { delete info[k]; });
+  return { info: info, seasons: Object.keys(seasons).map(Number)
+    .sort(function (a, b) { return (a || 1e6) - (b || 1e6); })
+    .map(function (s) { return { s: s, episodes: seasons[s].sort(function (a, b) { return a.e - b.e; }) }; }) };
+}
+
 module.exports.tidyTitle = tidyTitle;
 module.exports.posterUrl = posterUrl;
 module.exports.filmOf = filmOf;
+module.exports.seriesOf = seriesOf;
 module.exports.infoOf = infoOf;
+module.exports.episodeName = episodeName;
+module.exports.episodesOf = episodesOf;
 module.exports.PAGE = PAGE;

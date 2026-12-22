@@ -8,7 +8,7 @@
 <title>Glasshouse Films</title>
 <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
 <style>
-/* The films of an Xtream account, driven by the remote (vod.js): a 1920x1080
+/* The films, or series, of an Xtream account, driven by the remote (vod.js): a 1920x1080
    stage scaled to the window, in Glasshouse Home's look. */
 @font-face{font-family:'Outfit';src:url('/assets/fonts/Outfit-Light.ttf') format('truetype');font-weight:300;font-display:swap}
 @font-face{font-family:'Outfit';src:url('/assets/fonts/Outfit-Regular.ttf') format('truetype');font-weight:400;font-display:swap}
@@ -24,11 +24,6 @@ body{font-family:'Manrope',sans-serif;color:#ece7df;-webkit-font-smoothing:antia
 #head{position:absolute;left:90px;top:54px;width:1740px;height:150px}
 #title{font-family:'Outfit';font-weight:300;font-size:58px;line-height:70px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #sub{margin-top:8px;font-size:26px;line-height:36px;color:#a8a195;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#hints{position:absolute;right:90px;bottom:34px;font-size:22px;color:#8d877c}
-#hints span{margin-left:34px}
-#hints i{display:inline-block;width:30px;height:8px;border-radius:4px;margin-right:12px;vertical-align:middle;background:#8d877c}
-#hints i.blue{background:#3f78d8}
-#hints i.green{background:#3f9d57}
 #rowsWrap{position:absolute;left:0;top:216px;width:1920px;height:790px;overflow:hidden}
 #rows{position:absolute;left:0;top:0;width:1920px;-webkit-transition:-webkit-transform .18s ease-out;transition:transform .18s ease-out}
 .row{position:absolute;left:0;width:1920px;height:430px}
@@ -41,6 +36,7 @@ body{font-family:'Manrope',sans-serif;color:#ece7df;-webkit-font-smoothing:antia
 .film .name{position:absolute;left:16px;right:16px;top:20px;font-size:24px;line-height:32px;max-height:256px;overflow:hidden;color:#c9c3b8}
 .film .bar{position:absolute;left:14px;right:14px;bottom:14px;height:6px;border-radius:3px;background:rgba(0,0,0,.65)}
 .film .bar b{display:block;height:6px;border-radius:3px;background:#e0a24a}
+.film .ep{position:absolute;left:12px;top:12px;height:36px;padding:0 12px;border-radius:9px;background:rgba(0,0,0,.75);font-size:21px;font-weight:600;line-height:36px}
 .film .seen{position:absolute;right:12px;top:12px;width:36px;height:36px;border-radius:18px;background:rgba(0,0,0,.7);font-size:22px;line-height:36px;text-align:center}
 .film.on{box-shadow:0 0 0 5px #ece7df}
 #menu{position:absolute;left:0;top:0;width:640px;height:1080px;background:#121110;padding:64px 0 0 60px;display:none}
@@ -53,6 +49,7 @@ body{font-family:'Manrope',sans-serif;color:#ece7df;-webkit-font-smoothing:antia
 #query:focus{box-shadow:0 0 0 4px #ece7df}
 
 #back{position:absolute;left:0;top:0;width:1920px;height:1080px;background-size:cover;background-position:center 20%;opacity:.3}
+#backing{display:none}
 #shade{position:absolute;left:0;top:0;width:1920px;height:1080px;background:-webkit-linear-gradient(left,rgba(0,0,0,.92),rgba(0,0,0,.45));background:linear-gradient(to right,rgba(0,0,0,.92),rgba(0,0,0,.45))}
 #dPoster{position:absolute;left:90px;top:150px;width:440px;height:660px;border-radius:16px;background:#1b1a18;overflow:hidden}
 #dPoster img{width:440px;height:660px;object-fit:cover}
@@ -65,6 +62,32 @@ body{font-family:'Manrope',sans-serif;color:#ece7df;-webkit-font-smoothing:antia
 .btn{display:inline-block;height:80px;line-height:80px;padding:0 44px;margin-right:24px;border-radius:14px;background:#24221f;font-size:29px;font-weight:600}
 .btn.on{background:#ece7df;color:#141210}
 
+#sPoster{position:absolute;left:90px;top:64px;width:200px;height:300px;border-radius:12px;background:#1b1a18;overflow:hidden}
+#sPoster img{width:200px;height:300px;object-fit:cover}
+#sTitle{position:absolute;left:340px;top:56px;width:1490px;font-family:'Outfit';font-weight:300;font-size:60px;line-height:74px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sFacts{position:absolute;left:340px;top:138px;width:1490px;font-size:26px;line-height:36px;color:#c9c3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sPlot{position:absolute;left:340px;top:190px;width:1490px;font-size:25px;line-height:37px;max-height:148px;overflow:hidden}
+#seasons{position:absolute;left:90px;top:396px;width:1740px;height:64px;white-space:nowrap;overflow:hidden}
+.season{display:inline-block;height:64px;line-height:64px;padding:0 28px;margin-right:12px;border-radius:12px;font-size:26px;color:#a8a195}
+.season.on{background:#24221f;color:#ece7df;font-weight:600}
+#sNote{position:absolute;left:90px;top:1004px;width:1000px;font-size:24px;line-height:36px;color:#e0a24a}
+#episodes{position:absolute;left:90px;top:480px;width:1080px}
+.episode{position:relative;height:84px;line-height:84px;border-radius:12px;font-size:28px;color:#c9c3b8}
+.episode.on{background:#ece7df;color:#141210}
+.episode .num{position:absolute;left:0;top:0;width:88px;text-align:center;font-weight:600}
+.episode .ename{position:absolute;left:96px;top:0;width:770px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.episode .len{position:absolute;right:26px;top:0;font-size:23px}
+.ebar{position:absolute;left:96px;right:26px;bottom:8px;height:5px;border-radius:3px;background:rgba(128,122,112,.45)}
+.ebar b{display:block;height:5px;border-radius:3px;background:#e0a24a}
+#ePicture{position:absolute;left:1250px;top:480px;width:580px;height:326px;border-radius:12px;background:#1b1a18;overflow:hidden}
+#ePicture img{width:580px;height:326px;object-fit:cover}
+#eName{position:absolute;left:1250px;top:824px;width:580px;font-size:26px;font-weight:600;line-height:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#eHint{position:absolute;left:1250px;top:862px;width:580px;font-size:23px;line-height:32px;color:#e0a24a}
+#ePlot{position:absolute;left:1250px;top:898px;width:580px;font-size:22px;line-height:32px;max-height:96px;overflow:hidden;color:#a8a195}
+.hints{position:absolute;right:90px;bottom:34px;font-size:22px;color:#8d877c}
+.hints span{margin-left:34px}
+.hints i{display:inline-block;width:30px;height:8px;border-radius:4px;margin-right:12px;vertical-align:middle}
+
 #video{position:absolute;left:0;top:0;width:1920px;height:1080px;background:#000}
 #osd{position:absolute;left:0;bottom:0;width:1920px;height:300px;padding:70px 90px 0;opacity:0;background:-webkit-linear-gradient(top,rgba(0,0,0,0),rgba(0,0,0,.88));background:linear-gradient(to bottom,rgba(0,0,0,0),rgba(0,0,0,.88))}
 #osd.show{opacity:1}
@@ -73,7 +96,8 @@ body{font-family:'Manrope',sans-serif;color:#ece7df;-webkit-font-smoothing:antia
 #oBar b{position:absolute;left:0;top:0;height:8px;border-radius:4px;background:#ece7df}
 #oTimes{margin-top:18px;font-size:26px;color:#c9c3b8}
 #oEnd{float:right}
-#note{position:absolute;left:460px;top:440px;width:1000px;text-align:center;font-size:34px;line-height:50px;display:none}
+#oHint{position:absolute;left:0;top:196px;width:1920px;text-align:center;font-size:22px;color:#a8a195}
+#note{position:absolute;left:460px;top:440px;width:1000px;text-align:center;font-size:34px;line-height:50px;white-space:pre-line;display:none}
 #note.show{display:block}
 #sounds{position:absolute;right:90px;bottom:320px;width:620px;padding:20px;border-radius:18px;background:#121110;display:none}
 #sounds.show{display:block}
@@ -89,20 +113,28 @@ body{font-family:'Manrope',sans-serif;color:#ece7df;-webkit-font-smoothing:antia
     <div id="head"><div id="title"></div><div id="sub"></div></div>
     <input id="query" type="text" autocomplete="off" style="display:none">
     <div id="rowsWrap"><div id="rows"></div></div>
-    <div id="hints"><span><i class="green"></i><span id="hCats" style="margin:0" data-t="home.films.categories">Categories</span></span><span><i class="blue"></i><span id="hSearch" style="margin:0" data-t="home.films.search">Search</span></span></div>
+    <div id="hints" class="hints"><span><i style="background:#3f9d57"></i><span id="hCats" style="margin:0" data-t="home.films.categories">Categories</span></span><span><i style="background:#3f78d8"></i><span id="hSearch" style="margin:0" data-t="home.films.search">Search</span></span></div>
     <div id="menu"><h3 data-t="home.films.categories">Categories</h3><div id="menuList"></div></div>
   </div>
+  <div id="backing"><div id="back"></div><div id="shade"></div></div>
   <div id="detail" class="layer">
-    <div id="back"></div><div id="shade"></div>
     <div id="dPoster"></div>
     <div id="dText"><div id="dTitle"></div><div id="dFacts"></div><div id="dPlot"></div><div id="dCast"></div></div>
     <div id="dButtons"></div>
+  </div>
+  <div id="series" class="layer">
+    <div id="sPoster"></div><div id="sTitle"></div><div id="sFacts"></div><div id="sPlot"></div>
+    <div id="seasons"></div>
+    <div id="episodes"></div>
+    <div id="ePicture"></div><div id="eName"></div><div id="eHint"></div><div id="ePlot"></div>
+    <div id="sNote"></div>
+    <div id="sHints" class="hints"><span id="sForget"><i style="background:#cf4a45"></i><span style="margin:0" data-t="home.films.forget">Take off Continue watching</span></span><span><i style="background:#3f9d57"></i><span style="margin:0" data-t="home.series.mark">Watched / not watched</span></span><span><i style="background:#3f78d8"></i><span style="margin:0" data-t="home.films.restart">From the start</span></span></div>
   </div>
   <div id="player" class="layer">
     <video id="video"></video>
     <div id="note"></div>
     <div id="sounds"></div>
-    <div id="osd"><div id="oTitle"></div><div id="oBar"><b id="oDone"></b></div><div id="oTimes"><span id="oEnd"></span><span id="oNow"></span></div></div>
+    <div id="osd"><div id="oTitle"></div><div id="oHint" data-t="home.series.channelKeys">CH+ next episode, CH− the one before</div><div id="oBar"><b id="oDone"></b></div><div id="oTimes"><span id="oEnd"></span><span id="oNow"></span></div></div>
   </div>
   <div id="message" class="layer" style="height:auto"><div id="mText"></div><div id="mButton" class="btn on"></div></div>
 </div>
