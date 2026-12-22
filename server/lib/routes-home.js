@@ -570,11 +570,11 @@ function handleIptvRoute(req, res, u, pathname) {
     if (pathname === '/api/iptv/last') return reply({ ok: true, id: iptvModule.lastChannel() });
     if (pathname === '/api/iptv/vod') return reply(iptvModule.vod(qs.kind === 'series' ? 'series' : 'vod', fromTV(req) && qs.tiles === '1'));
     if (pathname.indexOf('/api/iptv/vod/') === 0) {
-      // The film page's: posters name the provider's servers, and a play link carries the login.
+      // The dashboard gets names alone: posters name the provider's servers, and a play link carries the login.
+      var vodPl = String(qs.pl || ''), vodKind = qs.kind === 'series' ? 'series' : 'vod', vodRows = !fromTV(req) || qs.rows === '1';
+      if (pathname === '/api/iptv/vod/page') return reply(iptvModule.vodPage(vodKind, vodPl, String(qs.cat || ''), +qs.page || 0, vodRows));
+      if (pathname === '/api/iptv/vod/search') return iptvModule.vodSearch(vodKind, vodPl, String(qs.q || ''), vodRows, reply);
       if (!fromTV(req)) return send(res, 403, JSON.stringify({ ok: false, error: 'forbidden' }));
-      var vodPl = String(qs.pl || ''), vodKind = qs.kind === 'series' ? 'series' : 'vod';
-      if (pathname === '/api/iptv/vod/page') return reply(iptvModule.vodPage(vodKind, vodPl, String(qs.cat || ''), +qs.page || 0));
-      if (pathname === '/api/iptv/vod/search') return iptvModule.vodSearch(vodKind, vodPl, String(qs.q || ''), reply);
       if (pathname === '/api/iptv/vod/info') return iptvModule.vodInfo(vodPl, String(qs.id || ''), reply);
       if (pathname === '/api/iptv/vod/episodes') return iptvModule.seriesInfo(vodPl, String(qs.id || ''), reply);
       if (pathname === '/api/iptv/vod/play') {
@@ -699,6 +699,7 @@ function handleIptvRoute(req, res, u, pathname) {
       if (pathname === '/api/iptv/tsfirst') return reply(iptvModule.setTsFirst(body));
       if (pathname === '/api/iptv/events') return reply(iptvModule.setEvents(body));
       if (pathname === '/api/iptv/vod') return reply(iptvModule.setVod(body));
+      if (pathname === '/api/iptv/vod/favourite') return iptvModule.setVodFavourite(body, reply);
       if (pathname === '/api/iptv/vod/progress') return reply(iptvModule.setVodProgress(body));
       if (pathname === '/api/iptv/vod/open') {
         if (!homeModule || !homeModule.openFilms) return reply({ ok: false, error: msg('srv.home.notInUse', 'Glasshouse Home is not in use') });

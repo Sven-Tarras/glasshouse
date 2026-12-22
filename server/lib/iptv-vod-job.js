@@ -7,14 +7,18 @@
  *     published as small files the server and the film page read a page at a
  *     time: index.json (the categories with their counts), new.json (those
  *     added last), and c/<category>-<page>.json, newest first; all.jsonl is
- *     for the search.
+ *     for the search. For series also first.json, those the provider did not
+ *     have before, and known.json, when each id was first seen. favs.json has
+ *     the owner's favourites as the list has them now.
  *   - vodsearch: films or series by name, over all.jsonl.
+ *   - vodtile: one film or series by id, over all.jsonl.
  *   - vodinfo: one film's description, cast, length and formats.
  *   - seriesinfo: one series' description, seasons and episodes.
  *
  * A film: { id, n: name, c: category, x: file extension, y: year, r: rating
- * of 10, p: poster, t: quality marks }, each but the first four only where
- * known. A series is the same without x.
+ * of 10, p: poster, t: quality marks, a: when added (s) }, each but the first
+ * four only where known. A series is the same without x, its a when it last
+ * changed.
  *
  * Strict ES5: runs on node 0.12.
  */
@@ -26,6 +30,10 @@ var MB = 1024 * 1024;
 var PAGE = 60;
 // Newest films kept over all categories: more than the page shows, as hidden categories are left out of them.
 var NEW_KEEP = 400;
+// More new ids than this share at once is a provider numbering its list anew, not new series.
+var RENUMBERED_SHARE = 0.25;
+// Of this version's index.json: an older list is read again (lib/iptv).
+var VERSION = 2;
 var CATEGORIES_MAX = 2000;
 var SEARCH_MAX = 96;
 var INDEX_BYTES = 512 * 1024;
@@ -120,7 +128,7 @@ function isArray(v) { return Object.prototype.toString.call(v) === '[object Arra
 module.exports = function (tools) {
   var FILMS = { categories: 'get_vod_categories', list: 'get_vod_streams', added: 'added', of: filmOf };
   // A series counts as new again once an episode is added.
-  var SERIES = { categories: 'get_series_categories', list: 'get_series', added: 'last_modified', of: seriesOf };
+  var SERIES = { categories: 'get_series_categories', list: 'get_series', added: 'last_modified', of: seriesOf, first: true };
 
   function listJob(what, cb) {
     var job = tools.job(), tmp = job.tmp, src = job.source;
@@ -137,7 +145,9 @@ module.exports = function (tools) {
       // Each category's films in a file of its own first, so that sorting one holds only that one in memory.
       tools.mkdirs(path.join(tmp, 'c'));
       tools.mkdirs(path.join(tmp, 'raw'));
-      var held = {}, heldBytes = 0, counts = {}, newest = [], total = 0;
+      var held = {}, heldBytes = 0, counts = {}, newest = [], total = 0, favs = {}, favourites = [];
+      var ids = what.first ? [] : null;
+      (job.favs || []).forEach(function (id) { favs[id] = true; });
       function flush() {
         Object.keys(held).forEach(function (id) { fs.appendFileSync(path.join(tmp, 'raw', id), held[id]); });
         held = {};
@@ -155,7 +165,11 @@ module.exports = function (tools) {
           names[film.c] = '';
           order.push(film.c);
         }
-        var added = parseInt(s[what.added], 10) || 0, text = JSON.stringify(film), line = added + '\t' + text + '\n';
+        var added = parseInt(s[what.added], 10) || 0;
+        if (added) film.a = added;
+        if (favs[film.id]) favourites.push(film);
+        if (ids) ids.push({ id: film.id, film: film });
+        var text = JSON.stringify(film), line = added + '\t' + text + '\n';
         held[film.c] = (held[film.c] || '') + line;
         heldBytes += line.length;
         counts[film.c] = (counts[film.c] || 0) + 1;
@@ -189,10 +203,46 @@ module.exports = function (tools) {
         fs.rmdirSync(path.join(tmp, 'raw'));
         trimNewest(NEW_KEEP);
         tools.writeLimited(path.join(tmp, 'new.json'), JSON.stringify({ items: newest.map(function (e) { return e.film; }) }), NEW_BYTES);
-        tools.writeLimited(path.join(tmp, 'index.json'), JSON.stringify({ at: Date.now(), total: total, page: PAGE, cats: listed }), INDEX_BYTES);
+        tools.writeLimited(path.join(tmp, 'favs.json'), JSON.stringify({ asked: job.favs || [], items: favourites }), NEW_BYTES);
+        if (ids) publishFirst(ids);
+        tools.writeLimited(path.join(tmp, 'index.json'), JSON.stringify({ v: VERSION, at: Date.now(), total: total, page: PAGE, cats: listed }), INDEX_BYTES);
         cb(null, { films: total, categories: listed.length });
       });
     });
+  }
+
+  /*
+   * The series new to the provider. It gives a series only the time of its
+   * last change, so each read notes the ids it had not seen before, against
+   * the last read's. Those of the first read have no time: they follow the
+   * others, the highest id first, as panels number series as they add them.
+   */
+  function publishFirst(ids) {
+    var job = tools.job(), known = null, now = Math.floor(Date.now() / 1000), fresh = [];
+    if (job.prev) {
+      try { known = JSON.parse(fs.readFileSync(path.join(job.prev, 'known.json'), 'utf8')); } catch (e) {}
+      if (!known) {
+        known = {};
+        if (!tools.eachLine(path.join(job.prev, 'all.jsonl'), function (l) { var m = /^\{"id":"(\d+)"/.exec(l); if (m) known[m[1]] = 0; })) known = null;
+      }
+    }
+    if (known) fresh = ids.filter(function (e) { return !known.hasOwnProperty(e.id); });
+    var renumbered = !known || fresh.length > ids.length * RENUMBERED_SHARE, next = known || {};
+    ids.forEach(function (e) { if (!next.hasOwnProperty(e.id)) next[e.id] = renumbered ? 0 : now; });
+    ids.sort(function (a, b) { return next[b.id] - next[a.id] || b.id - a.id; });
+    tools.writeLimited(path.join(job.tmp, 'known.json'), JSON.stringify(next), 8 * MB);
+    tools.writeLimited(path.join(job.tmp, 'first.json'), JSON.stringify({ items: ids.slice(0, NEW_KEEP).map(function (e) { return e.film; }) }), NEW_BYTES);
+  }
+
+  function tileJob(cb) {
+    var job = tools.job(), found = null;
+    var ok = tools.eachLine(path.join(job.snap, 'all.jsonl'), function (l) {
+      if (found || l.indexOf('{"id":"' + job.id + '"') !== 0) return;
+      try { found = JSON.parse(l); } catch (e) {}
+    });
+    if (!ok || !found) return cb(tools.fail('no-snapshot'));
+    tools.writeLimited(job.out, JSON.stringify(found), INFO_BYTES);
+    cb(null, {});
   }
 
   function searchJob(cb) {
@@ -243,7 +293,7 @@ module.exports = function (tools) {
   return {
     vod: function (cb) { listJob(FILMS, cb); },
     series: function (cb) { listJob(SERIES, cb); },
-    vodsearch: searchJob, vodinfo: infoJob, seriesinfo: seriesInfoJob
+    vodsearch: searchJob, vodtile: tileJob, vodinfo: infoJob, seriesinfo: seriesInfoJob
   };
 };
 
@@ -330,3 +380,4 @@ module.exports.infoOf = infoOf;
 module.exports.episodeName = episodeName;
 module.exports.episodesOf = episodesOf;
 module.exports.PAGE = PAGE;
+module.exports.VERSION = VERSION;

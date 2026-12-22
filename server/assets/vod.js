@@ -11,7 +11,7 @@
  * Strict ES5: the TV's own browser runs it.
  */
 (function () {
-  var KEY = { left: 37, up: 38, right: 39, down: 40, ok: 13, back: 461, esc: 27, red: 403, green: 404, blue: 406,
+  var KEY = { left: 37, up: 38, right: 39, down: 40, ok: 13, back: 461, esc: 27, red: 403, green: 404, yellow: 405, blue: 406,
     chUp: 33, chDown: 34, play: 415, pause: 19, stop: 413, forward: 417, rewind: 412 };
   var ROW_H = 430, FILM_W = 244, ACROSS = 7;
   var SEARCH_COLUMNS = 7;
@@ -132,11 +132,24 @@
     if (overview.continuing && overview.continuing.length) {
       rows.push({ title: t('home.films.continue', 'Continue watching'), cat: 'continue', items: overview.continuing, more: false, col: 0 });
     }
+    if (overview.favourites && overview.favourites.length) {
+      rows.push({ title: t('home.films.favourites', 'Favourites'), cat: 'favourites', items: overview.favourites, more: false, col: 0 });
+    }
+    // The series the provider did not have before; those with new episodes are under "Recently added".
+    if (SERIES) (overview.playlists || []).forEach(function (pl) {
+      rows.push(keep && old[pl + '/first'] || { title: t('home.series.first', 'New series'), pl: pl, cat: 'first', items: [], pages: 0, more: true, loading: false, col: 0 });
+    });
     (overview.playlists || []).forEach(function (pl) {
       rows.push(keep && old[pl + '/new'] || { title: t('home.films.new', 'Recently added'), pl: pl, cat: 'new', items: [], pages: 0, more: true, loading: false, col: 0 });
     });
     overview.categories.forEach(function (c) { rows.push(keep && old[c.pl + '/' + c.id] || categoryRow(c)); });
-    at.row = had && rows.indexOf(had) !== -1 ? rows.indexOf(had) : 0;
+    at.row = 0;
+    // The row in focus stays so, also where a row before it came or went.
+    rows.forEach(function (/** @type {any} */ r, i) {
+      if (!had || r.cat !== had.cat || r.pl !== had.pl) return;
+      at.row = i;
+      r.col = Math.max(0, Math.min(had.col, r.items.length - 1));
+    });
     search = null;
     showBrowse();
   }
@@ -158,7 +171,7 @@
       r.loading = false;
       r.pages++;
       var items = d && d.ok && d.items || [];
-      if (!items.length || r.cat === 'new') r.more = false;
+      if (!items.length || r.cat === 'new' || r.cat === 'first') r.more = false;
       r.items = r.items.concat(items);
       if (r.count && r.items.length >= r.count) r.more = false;
       if (view === 'browse') renderRows();
@@ -178,6 +191,7 @@
       img.src = f.p;
       d.appendChild(img);
     }
+    if (f.fav) d.appendChild(el('fav', '★'));
     if (f.ep) d.appendChild(el('ep', numberOf(f.ep)));
     if (f.pos && f.dur) {
       var bar = el('bar'), done = document.createElement('b');
@@ -227,7 +241,7 @@
     var on = i === at.row, left = Math.max(0, Math.min(r.col - 2, r.items.length - ACROSS)), keep = {};
     d.node.className = 'row' + (on ? ' on' : '');
     for (var j = Math.max(0, left - 2); j < Math.min(r.items.length, left + ACROSS + 3); j++) {
-      var f = r.items[j], key = j + '/' + f.id + '/' + (f.pos || 0) + (f.seen ? 's' : '') + (f.ep ? 'e' + f.ep.id : ''), tile = d.films[key];
+      var f = r.items[j], key = j + '/' + f.id + '/' + (f.pos || 0) + (f.seen ? 's' : '') + (f.ep ? 'e' + f.ep.id : '') + (f.fav ? 'f' : ''), tile = d.films[key];
       if (!tile) {
         tile = d.films[key] = filmTile(f, false);
         tile.style.left = j * FILM_W + 'px';
@@ -303,6 +317,7 @@
     }
     if (k === KEY.blue) return openSearch();
     if (k === KEY.green && !search) return openMenu();
+    if (k === KEY.yellow) return toggleFavourite(focused());
     if (!r) return;
     if (k === KEY.left) {
       if (r.col > 0) r.col--;
@@ -318,6 +333,23 @@
     else if (k === KEY.ok || k === KEY.play) return openFilm();
     else return;
     renderRows();
+  }
+  // Yellow: a favourite, or no longer one; the rows are read again for its own.
+  function toggleFavourite(f) {
+    if (!f) return;
+    var on = !f.fav;
+    function mark(v) {
+      eachCopy(f, function (x) { x.fav = v; });
+      if (view === 'browse') renderRows();
+      else if (view === 'series' && series) renderSeries();
+      else if (view === 'detail' && detail) showDetail(true);
+    }
+    mark(on);
+    post('/api/iptv/vod/favourite', { kind: KIND, pl: f.pl, id: f.id, on: on }, function (r) {
+      if (!r || !r.ok) return mark(!on);
+      at.stale = true;
+      if (view === 'browse') refreshStale();
+    });
   }
   // Search results are one grid: the column stays from row to row.
   function keepColumn(before) {
@@ -439,7 +471,9 @@
     img.src = src;
     box.appendChild(img);
   }
-  function showDetail() {
+  function favouriteText(f) { return f.fav ? t('home.films.unfavourite', '★  Favourite') : t('home.films.favourite', '☆  Favourite'); }
+  // keep: the button in focus stays.
+  function showDetail(keep) {
     if (SERIES) return series ? showSeries() : showBrowse();
     var f = detail.film;
     $('dFacts').textContent = factsOf(f, detail.info);
@@ -448,7 +482,8 @@
       { text: t('home.films.restart', 'From the start'), run: function () { openPlayer(f, 0); } },
       { text: t('home.films.forget', 'Take off Continue watching'), run: forget }
     ] : [{ text: t('home.films.play', 'Play'), run: function () { openPlayer(f, 0); } }];
-    detail.button = 0;
+    detail.buttons.push({ text: favouriteText(f), run: function () { toggleFavourite(f); } });
+    detail.button = keep ? Math.min(detail.button, detail.buttons.length - 1) : 0;
     renderButtons();
     show('detail');
   }
@@ -472,6 +507,7 @@
     if (k === KEY.left) detail.button = Math.max(0, detail.button - 1);
     else if (k === KEY.right) detail.button = Math.min(detail.buttons.length - 1, detail.button + 1);
     else if (k === KEY.ok || k === KEY.play) return detail.buttons[detail.button].run();
+    else if (k === KEY.yellow) return toggleFavourite(detail.film);
     else if (k === KEY.back || k === KEY.esc) {
       detail = null;
       showBrowse();
@@ -550,6 +586,7 @@
   function renderSeries() {
     var box = $('seasons'), list = $('episodes'), eps = episodes(), top = Math.max(0, Math.min(series.at - 2, eps.length - EPISODES));
     $('sFacts').textContent = factsOf(series.tile, series.info);
+    $('sFav').textContent = favouriteText(series.tile);
     box.textContent = list.textContent = '';
     // The seasons around the one in focus: a long series has more than the line holds.
     var first = Math.max(0, Math.min(series.season - 3, series.seasons.length - 7));
@@ -629,6 +666,7 @@
       showBrowse();
       return refreshStale();
     }
+    if (k === KEY.yellow) return toggleFavourite(series.tile);
     if (!ep) return;
     if (k === KEY.up) series.at = Math.max(0, series.at - 1);
     else if (k === KEY.down) series.at = Math.min(eps.length - 1, series.at + 1);

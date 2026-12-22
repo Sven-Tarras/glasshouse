@@ -5585,15 +5585,19 @@ async function visitSeries(browser, base, problems) {
   page.on('pageerror', e => fail(e.message));
   await standInPlayer(page);
   const saved = [], played = [];
+  let starred = [];
   const tile = i => ({ id: String(i), n: 'Series ' + i, c: '1', pl: 'p1' });
   const season = (s, n) => ({ s, episodes: Array.from({ length: n }, (x, i) => ({ id: String(s * 100 + i + 1), e: i + 1, x: 'mkv', n: 'Part ' + s + '-' + (i + 1), secs: 2400 })) });
   await page.route('**/api/home/beat', r => r.fulfill({ json: { ok: true, front: true } }));
   await page.route('**/api/iptv/lease', r => r.fulfill({ json: { ok: true } }));
   await page.route('**/api/iptv/vod?*', r => r.fulfill({ json: { ok: true, on: true, state: 'ready', total: 5, playlists: ['p1'], categories: [],
+    favourites: starred.map(f => ({ ...tile(+f.id), fav: true })),
     continuing: new URL(r.request().url()).searchParams.get('kind') === 'series' ? [{ ...tile(3), ep: { id: '102', s: 1, e: 2 }, pos: 600, dur: 2400 }] : [] } }));
   await page.route('**/api/iptv/vod/**', r => {
     const u = new URL(r.request().url()), q = u.searchParams, what = u.pathname.split('/').pop();
     if (what === 'progress') { saved.push(r.request().postDataJSON()); return r.fulfill({ json: { ok: true, kept: true } }); }
+    if (what === 'favourite') { const b = r.request().postDataJSON(); starred = b.on ? [b] : []; return r.fulfill({ json: { ok: true, on: b.on } }); }
+    if (what === 'page' && q.get('cat') === 'first') return r.fulfill({ json: { ok: true, items: [tile(8), tile(9)] } });
     if (what === 'episodes') return r.fulfill({ json: { ok: true, info: { plot: 'Of tides.' }, seasons: [season(1, 3), season(2, 12), season(0, 1)], last: { id: '102', s: 1, e: 2 }, eps: { 101: [-1, 2400], 102: [600, 2400] } } });
     if (what === 'play') { played.push(q.get('kind') + '/' + q.get('id')); return r.fulfill({ json: { ok: true, url: 'http://films.test/' + q.get('id'), pos: 0 } }); }
     return r.fulfill({ json: { ok: true, items: [] } });
@@ -5608,6 +5612,14 @@ async function visitSeries(browser, base, problems) {
     await page.goto(base + '/assets/vod.html?kind=series');
     await page.waitForSelector('.film.on .ep', { timeout: 4000 });
     if (await page.locator('.film.on .ep').textContent() !== 'S1 E2') fail('Continue watching does not name the episode');
+    // New series under Continue watching; Yellow makes a favourite, whose row comes in between without moving the focus.
+    await key(40); await key(39);
+    if (!await waitUntil(page, async () => await page.locator('.row.on h2').textContent() === 'New series' && await page.locator('#title').textContent() === 'Series 9')) fail('new series: ' + await page.locator('#title').textContent());
+    await key(405);
+    if (!await waitUntil(page, () => page.evaluate(() => window.TVWebFilms.state().rows[1].cat === 'favourites'))) fail('Yellow added no favourite');
+    if (await page.locator('#title').textContent() !== 'Series 9') fail('a favourite added moved the focus to ' + await page.locator('#title').textContent());
+    if (await page.locator('.film.on .fav').count() !== 1) fail('the favourite has no star');
+    await key(38); await key(38);
     await key(13);
     await focus('Season 1 Part 1-2', 'the episode to go on with');
     await key(39); await focus('Season 2 Part 2-1', 'Right to the next season');

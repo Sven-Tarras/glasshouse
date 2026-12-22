@@ -134,7 +134,9 @@ its own, `lib/iptv-worker.js` with its readers in `lib/iptv-parse.js`:
   The film goes to the TV's `<video>` as the provider's own link, not through
   the relay: the player reads an MKV's index at its end and seeks by byte range.
   A series' episodes are asked for only when its page opens (`seriesinfo`),
-  as panels list them for one series at a time.
+  as panels list them for one series at a time. A panel gives a series only the
+  time of its last change, so each read keeps the ids seen (`known.json`) and
+  publishes those not in the last read as `first.json`.
 - **Home can draw the IPTV Guide tile from the catalogue alone.** With
   channels in the lineup and none pinned, Home draws its rows before loading
   the player and guide. An early OK on the guide tile waits for the lineup

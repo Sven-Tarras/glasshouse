@@ -193,7 +193,8 @@ files 600), and they stay there:
   password is write-only: an edit that leaves it blank keeps the one saved.
 - The play link is given only to a request from the TV itself, Glasshouse
   Home's page, which plays it; the same request from the network gets 403.
-  So do requests for films and series: the TV loads their posters straight from the
+  So do requests to play films and series, while the dashboard gets their names
+  without the posters' addresses: the TV loads their posters straight from the
   addresses the provider lists, such as The Movie Database's.
 - Failures are reported as codes (the provider refused the login, answered
   503, could not be reached), never in curl's or the provider's own words,

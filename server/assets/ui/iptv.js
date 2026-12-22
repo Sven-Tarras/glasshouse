@@ -1059,7 +1059,7 @@ function homeTvVodHtml(kind, films) {
     <summary class="pv-note">${esc(t('home.films.categories', 'Categories'))}</summary>
     <div class="iptv-sec-acts"><button type="button" class="pill idle" ${usable ? '' : 'disabled'} onclick="${all(true)}">${esc(t('home.films.showAll', 'Show all'))}</button>
       <button type="button" class="pill idle" ${usable ? '' : 'disabled'} onclick="${all(false)}">${esc(t('home.films.hideAll', 'Hide all'))}</button></div>
-    ${films.categories.map(row).join('')}</details>` : '';
+    ${films.categories.map(row).join('')}</details>${homeTvVodPickHtml(kind, films, accounts)}` : '';
   const title = series ? t('home.series.webTitle', 'The provider’s series') : t('home.films.webTitle', 'The provider’s films');
   const desc = series ? t('home.series.webDesc', 'Reads the Xtream account’s series once a day and shows them on a page of their own on the TV, with their seasons and episodes.')
     : t('home.films.webDesc', 'Reads the Xtream account’s film list once a day and shows it on a page of its own on the TV. A film counts as one of the account’s connections while it plays.');
@@ -1071,6 +1071,123 @@ function homeTvVodHtml(kind, films) {
         <button type="button" class="pill pill-toggle ${on ? 'good' : 'idle'}" ${usable ? '' : 'disabled'} onclick="homeTvSetFilms('${kind}',${on ? 'false' : 'true'})">${esc(on ? t('common.on', 'On') : t('common.off', 'Off'))}</button></div>
     </div></div>
     ${categories}`;
+}
+
+/*
+ * The films or series themselves, to put with the favourites: a category page
+ * by page, a search over all of them, or the favourites while neither is
+ * asked for. What is typed and listed outlasts the tab being drawn again.
+ */
+const homeTvPick = {
+  vod: { open: false, q: '', cat: '', items: [], page: 0, more: false, busy: false, gen: 0 },
+  series: { open: false, q: '', cat: '', items: [], page: 0, more: false, busy: false, gen: 0 }
+};
+let homeTvPickTimer = null;
+function homeTvPickText(kind, what) {
+  const series = kind === 'series';
+  if (what === 'summary') return series ? t('home.series.pick', 'Browse series and choose favourites') : t('home.films.pick', 'Browse films and choose favourites');
+  if (what === 'search') return series ? t('home.series.pickSearch', 'Search series…') : t('home.films.pickSearch', 'Search films…');
+  return series ? t('home.series.nothing', 'No series by that name.') : t('home.films.nothing', 'No film by that name.');
+}
+function homeTvVodPickHtml(kind, films, accounts) {
+  const pick = homeTvPick[kind];
+  const label = c => {
+    const pl = accounts.length > 1 ? (homeTv.playlists || []).find(p => p.id === c.pl) : null;
+    return (c.name || t('home.films.unnamed', 'Unnamed category')) + ' · ' + c.count + (pl ? ' · ' + pl.label : '');
+  };
+  return `<details ${pick.open ? 'open' : ''} ontoggle="homeTvPick['${kind}'].open=this.open">
+    <summary class="pv-note">${esc(homeTvPickText(kind, 'summary'))}</summary>
+    <div class="iptv-sec-acts" style="margin:8px 0">
+      <div class="iptv-search-wrap" style="flex:1;min-width:180px"><input type="text" id="iptv-pick-q-${kind}" value="${esc(pick.q)}" placeholder="${esc(homeTvPickText(kind, 'search'))}" aria-label="${esc(homeTvPickText(kind, 'search'))}" autocomplete="off" spellcheck="false" oninput="homeTvPickSearch('${kind}', this.value)"></div>
+      <select id="iptv-pick-cat-${kind}" class="pill-sel" aria-label="${esc(t('home.films.categories', 'Categories'))}" onchange="homeTvPickCategory('${kind}', this.value)">
+        <option value="">${esc(t('home.films.favourites', 'Favourites'))}</option>
+        ${films.categories.map(c => `<option value="${esc(c.pl + '/' + c.id)}" ${pick.cat === c.pl + '/' + c.id ? 'selected' : ''}>${esc(label(c))}</option>`).join('')}
+      </select></div>
+    <div id="iptv-pick-list-${kind}">${homeTvPickListHtml(kind)}</div></details>`;
+}
+function homeTvPickListHtml(kind) {
+  const pick = homeTvPick[kind], films = homeTv[kind], usable = iptvWritable();
+  const starred = new Set((films.favourites || []).map(f => f.pl + '/' + f.id));
+  const own = !pick.cat && pick.q.trim().length < 2;
+  const items = own ? films.favourites || [] : pick.items;
+  const names = new Map(films.categories.map(c => [c.pl + '/' + c.id, c.name]));
+  if (!items.length) {
+    return `<div class="pv-note">${esc(pick.busy ? t('home.films.buffering', 'Loading…') : own ? t('home.films.noFavourites', 'No favourites yet. Search, or choose a category, and press the star.') : homeTvPickText(kind, 'nothing'))}</div>`;
+  }
+  const row = f => {
+    const on = starred.has(f.pl + '/' + f.id);
+    const about = [f.y, own || !pick.cat ? names.get(f.pl + '/' + f.c) : '', f.gone ? t('home.films.gone', 'no longer at the provider') : ''].filter(Boolean).join(' · ');
+    const name = on ? t('home.films.starOff', 'Take {name} off the favourites', { name: f.n }) : t('home.films.starOn', 'Put {name} with the favourites', { name: f.n });
+    return `<div class="prot-desc" style="display:flex;gap:12px;align-items:center;margin:0;padding:3px 0"><button type="button" class="pill ${on ? 'good' : 'idle'}" style="min-width:44px" aria-pressed="${on}" aria-label="${esc(name)}" title="${esc(name)}" ${usable ? '' : 'disabled'}
+      onclick="homeTvStar('${kind}','${esc(f.pl)}','${esc(f.id)}',${!on})">${on ? '★' : '☆'}</button><span>${esc(f.n)}${about ? ' <small>· ' + esc(about) + '</small>' : ''}</span></div>`;
+  };
+  return `<div style="max-height:460px;overflow-y:auto">${items.map(row).join('')}</div>
+    ${!own && pick.more ? `<button type="button" class="pill idle" ${pick.busy ? 'disabled' : ''} onclick="homeTvPickMore('${kind}')">${esc(t('home.films.more', 'Show more'))}</button>` : ''}`;
+}
+// Only the list is drawn again, so that the search keeps its focus and the list its place.
+function homeTvPickDraw(kind) {
+  const box = document.getElementById('iptv-pick-list-' + kind);
+  if (!box) return;
+  const at = box.firstElementChild ? box.firstElementChild.scrollTop : 0;
+  box.innerHTML = homeTvPickListHtml(kind);
+  if (box.firstElementChild) box.firstElementChild.scrollTop = at;
+}
+function homeTvPickSearch(kind, q) {
+  const pick = homeTvPick[kind];
+  pick.q = q;
+  pick.cat = '';
+  const sel = document.getElementById('iptv-pick-cat-' + kind);
+  if (sel) sel.value = '';
+  clearTimeout(homeTvPickTimer);
+  homeTvPickTimer = setTimeout(() => homeTvPickLoad(kind), 350);
+}
+function homeTvPickCategory(kind, cat) {
+  const pick = homeTvPick[kind], input = document.getElementById('iptv-pick-q-' + kind);
+  pick.cat = cat;
+  pick.q = '';
+  if (input) input.value = '';
+  return homeTvPickLoad(kind);
+}
+async function homeTvPickLoad(kind) {
+  const pick = homeTvPick[kind], gen = ++pick.gen, q = pick.q.trim();
+  Object.assign(pick, { items: [], page: 0, more: false, busy: !!pick.cat || q.length >= 2 });
+  homeTvPickDraw(kind);
+  if (pick.cat) { pick.more = true; pick.busy = false; return homeTvPickMore(kind); }
+  if (!pick.busy) return;
+  let items = [];
+  for (const pl of new Set(homeTv[kind].categories.map(c => c.pl))) {
+    try {
+      const r = await homeGet('/api/iptv/vod/search?rows=1&kind=' + kind + '&pl=' + encodeURIComponent(pl) + '&q=' + encodeURIComponent(q));
+      if (r && r.items) items = items.concat(r.items);
+    } catch (e) { if (gen === pick.gen) showErr(e.message); }
+    if (gen !== pick.gen) return;
+  }
+  pick.items = items;
+  pick.busy = false;
+  homeTvPickDraw(kind);
+}
+async function homeTvPickMore(kind) {
+  const pick = homeTvPick[kind], gen = pick.gen, [pl, cat] = pick.cat.split('/');
+  if (pick.busy) return;
+  pick.busy = true;
+  homeTvPickDraw(kind);
+  let items = [];
+  try {
+    const r = await homeGet('/api/iptv/vod/page?rows=1&kind=' + kind + '&pl=' + encodeURIComponent(pl) + '&cat=' + encodeURIComponent(cat) + '&page=' + pick.page);
+    items = r && r.items || [];
+  } catch (e) { if (gen === pick.gen) showErr(e.message); }
+  if (gen !== pick.gen) return;
+  const whole = homeTv[kind].categories.find(c => c.pl + '/' + c.id === pick.cat);
+  pick.page++;
+  pick.items = pick.items.concat(items);
+  pick.more = items.length > 0 && !!whole && pick.items.length < whole.count;
+  pick.busy = false;
+  homeTvPickDraw(kind);
+}
+async function homeTvStar(kind, pl, id, on) {
+  try { await homePost('/api/iptv/vod/favourite', { kind, pl, id, on }); } catch (e) { showErr(e.message); }
+  await homeTvLoad();
+  homeTvPickDraw(kind);
 }
 
 // MPEG-TS channels in the TV's own player rather than Home's (lib/iptv setTvPlayer).

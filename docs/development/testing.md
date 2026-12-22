@@ -956,7 +956,9 @@ from a local provider: names, years and quality marks told apart, pages of 60
 newest first, categories hidden, search, details, the play link closing the
 account's relayed channels, where a film was left, and a refusal that leaves the last list and
 the channels alone; and its series, with their episodes in order and the next
-one up once an episode is finished. `visitFilms` and `visitSeries` in `scripts/check-dashboards.js` drive the
+one up once an episode is finished, favourites kept up to date, series new to
+the provider told from those with a new episode, and an older version's list
+read again. `visitFilms` and `visitSeries` in `scripts/check-dashboards.js` drive the
 film and series pages with the remote's keys and a stand-in player.
 
 `test-iptv-reminders.js` checks reminders for IPTV programmes: set

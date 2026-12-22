@@ -5,7 +5,8 @@
  * lib/iptv runs the jobs that read them (lib/iptv-vod-job) and keeps their
  * files with the playlist's; this reads what they published, holds which
  * categories the owner hides, and how far each film (vod-progress.json) and
- * each series' episodes (series-progress.json) were watched.
+ * each series' episodes (series-progress.json) were watched, and the
+ * owner's favourites (vod-favourites.json).
  *
  * Strict ES5: runs on node 0.12.
  */
@@ -21,20 +22,25 @@ var ENDED_SHARE = 0.95;
 var FILE_MAX = 512 * 1024;
 var SERIES_KEEP = 100;
 var EPISODES_KEEP = 1500;
+var FAVOURITES_MAX = 300;
+// A favourite changed this lately leads "Recently added".
+var NEWS_S = 14 * 86400;
 var PROGRESS_FILE_MAX = 6 * 1024 * 1024;
 // An episode's place once watched to its end.
 var SEEN = -1;
 // Hidden until the owner shows them: categories for adults.
 var ADULT = /(^|[^a-z])(xxx|adults?|porno?|erotik|erotic|erwachsene|for adults|18\s*\+|\+\s*18)([^a-z]|$)/i;
 
-var files = { vod: '', series: '' };
+var files = { vod: '', series: '', favourites: '' };
 var nowMs = Date.now;
 var loaded = {};
+var favs = null;
 
 function init(opts) {
-  files = { vod: opts.file, series: opts.seriesFile };
+  files = { vod: opts.file, series: opts.seriesFile, favourites: opts.favouritesFile };
   if (opts.nowMs) nowMs = opts.nowMs;
   loaded = {};
+  favs = null;
 }
 
 function readJson(f, max) {
@@ -53,14 +59,18 @@ function watched(kind) {
 }
 function films() { return watched('vod'); }
 
+function write(file, doc) {
+  fs.writeFileSync(file + '.tmp', JSON.stringify(doc), { encoding: 'utf8', mode: 384 });
+  fs.renameSync(file + '.tmp', file);
+}
+
 function save(kind) {
   var all = watched(kind), keys = Object.keys(all), most = kind === 'series' ? SERIES_KEEP : PROGRESS_KEEP, file = files[kind];
   if (keys.length > most) {
     keys.sort(function (a, b) { return all[b].at - all[a].at; }).slice(most).forEach(function (k) { delete all[k]; });
   }
   try {
-    fs.writeFileSync(file + '.tmp', JSON.stringify(kind === 'series' ? { series: all } : { films: all }), { encoding: 'utf8', mode: 384 });
-    fs.renameSync(file + '.tmp', file);
+    write(file, kind === 'series' ? { series: all } : { films: all });
     return true;
   } catch (e) {
     console.error('iptv: could not save where a film was left: ' + (e.code || e.message));
@@ -179,7 +189,67 @@ function continuing(kind, hasPlaylist) {
     });
 }
 
+/*
+ * Favourites, { vod: { 'pl:id': tile }, series: ... }. Kept with the tile, so
+ * they are drawn without looking them up; each read of the list brings them
+ * up to date (refreshFavourites), and marks gone what the provider dropped.
+ */
+function favourites() {
+  if (favs) return favs;
+  var d = readJson(files.favourites, PROGRESS_FILE_MAX) || {};
+  favs = { vod: d.vod && typeof d.vod === 'object' ? d.vod : {}, series: d.series && typeof d.series === 'object' ? d.series : {} };
+  return favs;
+}
+function saveFavourites() {
+  try { write(files.favourites, favourites()); return true; } catch (e) {
+    console.error('iptv: could not save the favourites: ' + (e.code || e.message));
+    return false;
+  }
+}
+function isFavourite(kind, pl, id) { return favourites()[kind].hasOwnProperty(pl + ':' + id); }
+// tile: the film or series to keep, or null to take it off.
+function setFavourite(kind, pl, id, tile) {
+  var all = favourites()[kind], at = pl + ':' + id, had = all[at];
+  if (tile && !had && Object.keys(all).length >= FAVOURITES_MAX) return { ok: false, error: 'full' };
+  if (tile) { tile.pl = pl; all[at] = tile; } else delete all[at];
+  if (saveFavourites()) return { ok: true, on: !!tile };
+  if (had) all[at] = had; else delete all[at];
+  return { ok: false, error: 'save' };
+}
+function favouriteIds(kind, pl) {
+  var all = favourites()[kind];
+  return Object.keys(all).filter(function (k) { return all[k].pl === pl; }).map(function (k) { return all[k].id; });
+}
+function refreshFavourites(kind, pl, dir) {
+  var d = readJson(path.join(dir, 'favs.json')), all = favourites()[kind], now = {}, asked = {}, changed = false;
+  if (!d) return;
+  (d.items || []).forEach(function (f) { now[f.id] = f; });
+  // One chosen while the list was read was not looked for.
+  (d.asked || []).forEach(function (id) { asked[id] = true; });
+  Object.keys(all).forEach(function (k) {
+    var f = all[k], next = now[f.id];
+    if (f.pl !== pl || !asked[f.id]) return;
+    changed = true;
+    if (next) { next.pl = pl; all[k] = next; } else f.gone = true;
+  });
+  if (changed) saveFavourites();
+}
+// As tiles, the last changed first; gone: with those the provider no longer has.
+function favouriteTiles(kind, hasPlaylist, gone) {
+  var all = favourites()[kind];
+  return Object.keys(all).map(function (k) { return all[k]; })
+    .filter(function (f) { return hasPlaylist(f.pl) && (gone || !f.gone); })
+    .sort(function (a, b) { return (b.a || 0) - (a.a || 0) || (a.n < b.n ? -1 : 1); })
+    .map(function (f) { return withPlaylist(kind, [copyOf(f)], f.pl)[0]; });
+}
+function copyOf(f) { var out = {}; Object.keys(f).forEach(function (k) { out[k] = f[k]; }); return out; }
+
 function dropPlaylist(pl) {
+  var held = favourites(), dropped = false;
+  ['vod', 'series'].forEach(function (kind) {
+    Object.keys(held[kind]).forEach(function (k) { if (held[kind][k].pl === pl) { delete held[kind][k]; dropped = true; } });
+  });
+  if (dropped) saveFavourites();
   ['vod', 'series'].forEach(function (kind) {
     var all = watched(kind), before = Object.keys(all).length;
     Object.keys(all).forEach(function (k) { if (all[k].pl === pl) delete all[k]; });
@@ -200,6 +270,7 @@ function withPlaylist(kind, items, pl) {
   return (items || []).map(function (f) {
     var p = watched(kind)[pl + ':' + f.id];
     f.pl = pl;
+    if (isFavourite(kind, pl, f.id)) f.fav = true;
     if (kind === 'series') return p ? withEpisode(f, p) : f;
     if (p && p.pos) { f.pos = p.pos; f.dur = p.dur; }
     if (p && p.seen) f.seen = true;
@@ -207,12 +278,24 @@ function withPlaylist(kind, items, pl) {
   });
 }
 
-// A page of a category, or of the newest ('new'), from a published directory.
+/*
+ * A page of a category, or of the newest ('new') or the series new to the
+ * provider ('first'), from a published directory. A favourite is among the
+ * newest whatever its category's choice, and one changed lately leads them.
+ */
 function page(kind, dir, index, choices, notNew, pl, cat, n) {
-  if (cat === 'new') {
-    var hidden = {}, fresh = readJson(path.join(dir, 'new.json'));
+  if (cat === 'new' || cat === 'first') {
+    if (n > 0) return { ok: true, items: [] };
+    var hidden = {}, fresh = readJson(path.join(dir, cat + '.json')), news = [], has = {};
     hiddenIds(index, choices).forEach(function (id) { hidden[id] = true; });
-    return { ok: true, items: n > 0 ? [] : withPlaylist(kind, (fresh && fresh.items || []).filter(function (f) { return !hidden[f.c] && !notNew[f.c]; }).slice(0, NEW_SHOWN), pl) };
+    if (cat === 'new') {
+      news = favouriteTiles(kind, function (p) { return p === pl; }).filter(function (f) { return f.a > nowMs() / 1000 - NEWS_S; });
+      news.forEach(function (f) { has[f.id] = true; });
+    }
+    var others = (fresh && fresh.items || []).filter(function (f) {
+      return !has[f.id] && ((!hidden[f.c] && !notNew[f.c]) || (cat === 'new' && isFavourite(kind, pl, f.id)));
+    });
+    return { ok: true, items: news.concat(withPlaylist(kind, others, pl)).slice(0, NEW_SHOWN) };
   }
   if (!/^[0-9A-Za-z_]{1,20}$/.test(cat) || !(n >= 0) || n > 100000) return { ok: false, error: 'category' };
   var d = readJson(path.join(dir, 'c', cat + '-' + Math.floor(n) + '.json'));
@@ -225,6 +308,10 @@ module.exports = {
   seriesProgress: seriesProgress,
   progressOf: progressOf,
   continuing: continuing,
+  setFavourite: setFavourite,
+  favouriteIds: favouriteIds,
+  favouriteTiles: favouriteTiles,
+  refreshFavourites: refreshFavourites,
   dropPlaylist: dropPlaylist,
   isHidden: isHidden,
   hiddenIds: hiddenIds,

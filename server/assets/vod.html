@@ -36,6 +36,7 @@ body{font-family:'Manrope',sans-serif;color:#ece7df;-webkit-font-smoothing:antia
 .film .name{position:absolute;left:16px;right:16px;top:20px;font-size:24px;line-height:32px;max-height:256px;overflow:hidden;color:#c9c3b8}
 .film .bar{position:absolute;left:14px;right:14px;bottom:14px;height:6px;border-radius:3px;background:rgba(0,0,0,.65)}
 .film .bar b{display:block;height:6px;border-radius:3px;background:#e0a24a}
+.film .fav{position:absolute;right:12px;bottom:30px;width:36px;height:36px;border-radius:18px;background:rgba(0,0,0,.75);color:#e0a24a;font-size:22px;line-height:35px;text-align:center}
 .film .ep{position:absolute;left:12px;top:12px;height:36px;padding:0 12px;border-radius:9px;background:rgba(0,0,0,.75);font-size:21px;font-weight:600;line-height:36px}
 .film .seen{position:absolute;right:12px;top:12px;width:36px;height:36px;border-radius:18px;background:rgba(0,0,0,.7);font-size:22px;line-height:36px;text-align:center}
 .film.on{box-shadow:0 0 0 5px #ece7df}
@@ -113,7 +114,7 @@ body{font-family:'Manrope',sans-serif;color:#ece7df;-webkit-font-smoothing:antia
     <div id="head"><div id="title"></div><div id="sub"></div></div>
     <input id="query" type="text" autocomplete="off" style="display:none">
     <div id="rowsWrap"><div id="rows"></div></div>
-    <div id="hints" class="hints"><span><i style="background:#3f9d57"></i><span id="hCats" style="margin:0" data-t="home.films.categories">Categories</span></span><span><i style="background:#3f78d8"></i><span id="hSearch" style="margin:0" data-t="home.films.search">Search</span></span></div>
+    <div id="hints" class="hints"><span><i style="background:#3f9d57"></i><span id="hCats" style="margin:0" data-t="home.films.categories">Categories</span></span><span><i style="background:#d9b13b"></i><span style="margin:0" data-t="home.films.favouriteKey">Favourite</span></span><span><i style="background:#3f78d8"></i><span id="hSearch" style="margin:0" data-t="home.films.search">Search</span></span></div>
     <div id="menu"><h3 data-t="home.films.categories">Categories</h3><div id="menuList"></div></div>
   </div>
   <div id="backing"><div id="back"></div><div id="shade"></div></div>
@@ -128,7 +129,7 @@ body{font-family:'Manrope',sans-serif;color:#ece7df;-webkit-font-smoothing:antia
     <div id="episodes"></div>
     <div id="ePicture"></div><div id="eName"></div><div id="eHint"></div><div id="ePlot"></div>
     <div id="sNote"></div>
-    <div id="sHints" class="hints"><span id="sForget"><i style="background:#cf4a45"></i><span style="margin:0" data-t="home.films.forget">Take off Continue watching</span></span><span><i style="background:#3f9d57"></i><span style="margin:0" data-t="home.series.mark">Watched / not watched</span></span><span><i style="background:#3f78d8"></i><span style="margin:0" data-t="home.films.restart">From the start</span></span></div>
+    <div id="sHints" class="hints"><span id="sForget"><i style="background:#cf4a45"></i><span style="margin:0" data-t="home.films.forget">Take off Continue watching</span></span><span><i style="background:#3f9d57"></i><span style="margin:0" data-t="home.series.mark">Watched / not watched</span></span><span><i style="background:#d9b13b"></i><span id="sFav" style="margin:0"></span></span><span><i style="background:#3f78d8"></i><span style="margin:0" data-t="home.films.restart">From the start</span></span></div>
   </div>
   <div id="player" class="layer">
     <video id="video"></video>
