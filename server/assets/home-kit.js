@@ -324,7 +324,9 @@
      * lineup in its numbered order, favourites(cb) the starred channels in the
      * order of Home's IPTV row, each as { id, number, title, group, logo,
      * favourite, radio, locked, playable }, and an empty list without IPTV.
-     * guide(cb) opens the IPTV guide.
+     * guide(cb) opens the IPTV guide, last(cb) answers the id of the channel
+     * played full screen last (or null), and resume(cb) plays it, or opens
+     * the guide where there is none.
      */
     iptv: {
       channels: function (cb) {
@@ -344,6 +346,19 @@
       guide: function (cb) {
         cb = done(cb);
         request('POST', '/api/iptv/open', {}, function (err) { cb(err || null); });
+      },
+      // The channel played full screen last, its id as iptv.channels() gives it, or null.
+      last: function (cb) {
+        cb = done(cb);
+        request('GET', '/api/iptv/last', null, function (err, r) { cb(err || null, !err && r && r.id ? r.id : null); });
+      },
+      // Live TV: the channel played last, else the guide.
+      resume: function (cb) {
+        cb = done(cb);
+        request('GET', '/api/iptv/last', null, function (err, r) {
+          if (!err && r && r.id) return request('POST', '/api/iptv/play', { id: r.id }, function (e) { cb(e || null); });
+          request('POST', '/api/iptv/open', {}, function (e) { cb(e || null); });
+        });
       }
     },
 

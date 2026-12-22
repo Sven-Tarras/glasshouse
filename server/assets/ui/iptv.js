@@ -983,7 +983,7 @@ function renderHomeTv() {
     ${homeOffNote}
   </div>` : '';
 
-  const playbackRows = hasReady && lineupCount ? (iptvPlaybackChoices() + homeGuideOverlayHtml() + homeGuideTabsHtml() + homeTvLogosHtml() + homeTvHealthRowHtml() + homeTvPauseHtml() + homeTvPinHtml() + homeTvRadioScreenHtml() + homeTvZoneHtml()) : '';
+  const playbackRows = hasReady && lineupCount ? (iptvPlaybackChoices() + homeGuideOverlayHtml() + homeGuideTabsHtml() + homeTvLogosHtml() + homeTvHealthRowHtml() + homeTvTsFirstHtml() + homeTvPlayerHtml() + homeTvPauseHtml() + homeTvPinHtml() + homeTvRadioScreenHtml() + homeTvZoneHtml()) : '';
   const playbackSec = playbackRows ? `<div class="tab-grp iptv-sec">
     <div class="pv-sec">${esc(t('home.tv.secPlayback', 'Guide and playback'))}</div>
     <div class="prot-table">${playbackRows}</div>
@@ -1015,6 +1015,27 @@ function renderHomeTv() {
     scheduleIptvGuideRefresh();
     scheduleIptvHealthPoll();
   }
+}
+
+// Xtream channels start as MPEG-TS rather than HLS (lib/iptv setTsFirst); only with an Xtream account.
+function homeTvTsFirstHtml() {
+  if (!homeTv || !(homeTv.playlists || []).some(p => p.kind === 'xtream')) return '';
+  const on = !!homeTv.tsFirst;
+  return `<div class="prot-row">
+    <div class="prot-main"><div class="prot-title">${esc(t('home.tv.tsFirstTitle', 'Start Xtream channels as MPEG-TS'))}</div>
+      <div class="prot-desc">${esc(t('home.tv.tsFirstDesc', 'Where the provider offers both, every channel starts as MPEG-TS rather than HLS. Yellow still switches a channel, and the TV remembers it.'))}</div></div>
+    <div class="prot-status"><button type="button" class="pill pill-toggle ${on ? 'good' : 'idle'}" ${iptvWritable() ? '' : 'disabled'} onclick="homeTvSetTsFirst(${on ? 'false' : 'true'})">${esc(on ? t('common.on', 'On') : t('common.off', 'Off'))}</button></div>
+  </div>`;
+}
+
+// MPEG-TS channels in the TV's own player rather than Home's (lib/iptv setTvPlayer).
+function homeTvPlayerHtml() {
+  const on = !!(homeTv && homeTv.tvPlayer);
+  return `<div class="prot-row">
+    <div class="prot-main"><div class="prot-title">${esc(t('home.tv.tvPlayerTitle', 'Play MPEG-TS in the TV’s player'))}</div>
+      <div class="prot-desc">${esc(t('home.tv.tvPlayerDesc', 'The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably.'))}</div></div>
+    <div class="prot-status"><button type="button" class="pill pill-toggle ${on ? 'good' : 'idle'}" ${iptvWritable() ? '' : 'disabled'} onclick="homeTvSetPlayer(${on ? 'false' : 'true'})">${esc(on ? t('common.on', 'On') : t('common.off', 'Off'))}</button></div>
+  </div>`;
 }
 
 /*
@@ -1176,6 +1197,18 @@ async function homeTvClearPin() {
     if (e.message === 'forbidden') showErr(t('home.tv.pinClearHere', 'The PIN can only be cleared from a phone or computer on the same network as the TV, not on the TV or through an SSH tunnel to it.'));
     else showErr(t('home.tv.pinClearFailed', 'The PIN wasn’t cleared.') + ' ' + e.message);
   }
+  await homeTvLoad();
+  renderHomeTv();
+}
+
+async function homeTvSetTsFirst(on) {
+  try { await homePost('/api/iptv/tsfirst', { on }); } catch (e) { showErr(e.message); }
+  await homeTvLoad();
+  renderHomeTv();
+}
+
+async function homeTvSetPlayer(on) {
+  try { await homePost('/api/iptv/tvplayer', { on }); } catch (e) { showErr(e.message); }
   await homeTvLoad();
   renderHomeTv();
 }

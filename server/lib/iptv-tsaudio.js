@@ -32,6 +32,8 @@ var MAX_SECTION = 1024;
 
 // Stream types that are sound by themselves.
 var AUDIO_TYPES = { 3: 'MPEG', 4: 'MPEG', 15: 'AAC', 17: 'AAC', 129: 'AC-3', 135: 'E-AC-3' };
+// Stream types of video, for StreamInfo.
+var VIDEO_TYPES = { 2: 'MPEG-2', 0x1b: 'H.264', 0x24: 'HEVC' };
 // A private stream (type 6) is sound when it carries one of these descriptors.
 var AUDIO_DESCRIPTORS = { 106: 'AC-3', 122: 'E-AC-3', 123: 'DTS', 124: 'AAC' };
 // ISO 639 descriptor, with its audio type (3: a description for the visually impaired).
@@ -64,7 +66,7 @@ function crc32(buf, from, to) {
  * that language (a description for the visually impaired only when nothing
  * else has it). Either missing from the stream, it passes as it came.
  * program: the channel's program number (its service ID); without one, a PAT
- * with a single program names the PMT.
+ * with a single program names the PMT; -1, the first program a PAT lists.
  */
 function TsAudio(want, program) {
   this.want = want || {};
@@ -82,6 +84,7 @@ function TsAudio(want, program) {
   // Every packet, for lib/iptv-teletext; the channel's video PID, for the relay's clock.
   this.onPacket = null;
   this.videoPid = -1;
+  this.videoCodec = '';
   this.chosen = -1;
   this.drop = {};
   this.onTracks = null;
@@ -137,8 +140,9 @@ TsAudio.prototype.readPat = function (p, at) {
     if (number === 0) continue;
     count++;
     var pmt = ((p[k + 2] & 0x1f) << 8) | p[k + 3];
-    if (number === this.program || (!this.program && found < 0)) found = pmt;
+    if (number === this.program || (this.program <= 0 && found < 0)) found = pmt;
   }
+  // program -1: the first listed, as a provider's stream can list more than its channel's.
   if (found < 0 || (!this.program && count !== 1)) return;
   if (found !== this.pmtPid) {
     this.pmtPid = found;
@@ -219,7 +223,7 @@ TsAudio.prototype.readPmt = function (sec) {
         }
       }
     }
-    if (this.videoPid < 0 && (type === 0x1b || type === 0x24 || type === 0x02)) this.videoPid = esPid;
+    if (this.videoPid < 0 && VIDEO_TYPES[type]) { this.videoPid = esPid; this.videoCodec = VIDEO_TYPES[type]; }
     entries.push({ from: k, to: next, pid: esPid, audio: !!codec });
     if (codec) tracks.push({ pid: esPid, lang: lang, codec: codec, ad: ad });
     k = next;
@@ -468,6 +472,168 @@ function pesPts(p) {
   return ((p[at + 9] & 0x0e) * 536870912) + (p[at + 10] << 22) + ((p[at + 11] & 0xfe) << 14) + (p[at + 12] << 7) + (p[at + 13] >> 1);
 }
 
+/*
+ * What the relay tells Home's band of a stream it passes (lib/iptv
+ * relayTracks): its bitrate, the video's frame rate from its PES time stamps
+ * (the DTS where there is one, as B-frames put the PTS out of order), and
+ * each sound track's channels from the first frame header read. sound: the
+ * stream's TsAudio, for its video PID, codec and sound tracks.
+ */
+var INFO_WINDOW_MS = 4000;
+var FRAME_DELTAS = 16;
+// Channels by AC-3's acmod: 1+1, 1/0, 2/0, 3/0, 2/1, 3/1, 2/2, 3/2.
+var ACMOD_CHANNELS = [2, 1, 2, 3, 3, 4, 4, 5];
+// By AAC's channel configuration: none, mono, stereo, 3.0, 4.0, 5.0, 5.1, 7.1.
+var AAC_LAYOUTS = ['', '1.0', '2.0', '3.0', '4.0', '5.0', '5.1', '7.1'];
+/*
+ * A provider that loses a channel can send a short clip with a notice on it,
+ * repeated for as long as the channel is gone. A looping clip sends the same
+ * frames again, byte for byte, where a broadcast's frames all differ: each
+ * video PES is known by its size and a sample from deep in its picture data
+ * (its second packet, past the slice headers that repeat), and a stream whose
+ * frames of the last LOOP_JUDGED were nearly all seen before, within the last
+ * LOOP_KEPT, is looping. Frames of one packet (a still scene's skipped
+ * frames, identical in any broadcast) are not counted.
+ */
+var LOOP_KEPT = 1500;
+var LOOP_JUDGED = 250;
+var LOOP_SHARE = 0.9;
+var LOOP_SAMPLE = 32;
+function StreamInfo(sound) {
+  this.sound = sound;
+  this.pes = null;
+  this.seenCount = {};
+  this.kept = [];
+  this.repeats = [];
+  this.repeated = 0;
+  this.loop = false;
+  this.bytes = 0;
+  this.count = 0;
+  this.windowFrom = 0;
+  this.kbps = 0;
+  this.lastStamp = -1;
+  this.deltas = [];
+  this.layouts = {};
+}
+
+StreamInfo.prototype.packet = function (p, pid) {
+  this.bytes += PACKET;
+  // The clock read every 256 packets, not each: thousands a second reach a TV's Node.
+  if ((++this.count & 255) === 0) {
+    var now = Date.now();
+    if (!this.windowFrom) { this.windowFrom = now; this.bytes = 0; }
+    else if (now - this.windowFrom >= INFO_WINDOW_MS) {
+      this.kbps = Math.round(this.bytes * 8 / (now - this.windowFrom));
+      this.windowFrom = now;
+      this.bytes = 0;
+    }
+  }
+  if (pid === this.sound.videoPid) {
+    this.framePacket(p);
+    if (p[1] & 0x40) this.videoStamp(p);
+    return;
+  }
+  if (!(p[1] & 0x40)) return;
+  if (this.layouts[pid] === undefined && this.isSound(pid)) this.readLayout(p, pid);
+};
+
+StreamInfo.prototype.isSound = function (pid) {
+  var tracks = this.sound.tracks || [];
+  for (var i = 0; i < tracks.length; i++) if (tracks[i].pid === pid) return true;
+  return false;
+};
+
+StreamInfo.prototype.videoStamp = function (p) {
+  var at = payloadAt(p);
+  if (at < 0 || at + 19 > PACKET || p[at] !== 0 || p[at + 1] !== 0 || p[at + 2] !== 1) return;
+  var flags = p[at + 7] & 0xc0, from = flags === 0xc0 ? at + 14 : flags === 0x80 ? at + 9 : -1;
+  if (from < 0) return;
+  var stamp = ((p[from] & 0x0e) * 536870912) + (p[from + 1] << 22) + ((p[from + 2] & 0xfe) << 14) + (p[from + 3] << 7) + (p[from + 4] >> 1);
+  if (this.lastStamp >= 0) {
+    var d = ptsAfter(stamp, this.lastStamp);
+    // A frame is 1/120 to 1/10 s; anything else is a jump in the stream.
+    if (d >= 750 && d <= 9000) {
+      this.deltas.push(d);
+      if (this.deltas.length > FRAME_DELTAS) this.deltas.shift();
+    }
+  }
+  this.lastStamp = stamp;
+};
+
+// A video packet towards the frame it is part of: its size, and the sample from its second packet.
+StreamInfo.prototype.framePacket = function (p) {
+  var at = payloadAt(p);
+  if (at < 0) return;
+  if (p[1] & 0x40) {
+    if (this.pes) this.frameDone(this.pes);
+    this.pes = { size: 0, packets: 0, sample: 0 };
+  }
+  var pes = this.pes;
+  if (!pes) return;
+  pes.size += PACKET - at;
+  if (++pes.packets === 2) {
+    var from = Math.max(at, PACKET - LOOP_SAMPLE), sample = 0;
+    for (var i = from; i < PACKET; i++) sample = ((sample * 31) + p[i]) % 2147483647;
+    pes.sample = sample;
+  }
+};
+
+StreamInfo.prototype.frameDone = function (pes) {
+  if (pes.packets < 2) return;
+  var sig = pes.size + ':' + pes.sample;
+  var seen = this.seenCount[sig] > 0 ? 1 : 0;
+  this.seenCount[sig] = (this.seenCount[sig] || 0) + 1;
+  this.kept.push(sig);
+  if (this.kept.length > LOOP_KEPT) {
+    var gone = this.kept.shift();
+    if (--this.seenCount[gone] <= 0) delete this.seenCount[gone];
+  }
+  this.repeats.push(seen);
+  this.repeated += seen;
+  if (this.repeats.length > LOOP_JUDGED) this.repeated -= this.repeats.shift();
+  this.loop = this.repeats.length >= LOOP_JUDGED && this.repeated >= LOOP_JUDGED * LOOP_SHARE;
+};
+
+// The channels of the sound frame that starts this PES packet's payload, where it is one this knows.
+StreamInfo.prototype.readLayout = function (p, pid) {
+  var at = payloadAt(p);
+  if (at < 0 || at + 9 > PACKET || p[at] !== 0 || p[at + 1] !== 0 || p[at + 2] !== 1) return;
+  var es = at + 9 + p[at + 8];
+  if (es + 8 > PACKET) return;
+  var layout = '';
+  if (p[es] === 0x0b && p[es + 1] === 0x77) {
+    var bsid = p[es + 5] >> 3, acmod, lfe;
+    if (bsid === 16) {
+      acmod = (p[es + 4] >> 1) & 7;
+      lfe = p[es + 4] & 1;
+    } else if (bsid <= 10) {
+      // After acmod, the mix levels it has decide where lfeon is.
+      acmod = p[es + 6] >> 5;
+      var bit = 3;
+      if ((acmod & 1) && acmod !== 1) bit += 2;
+      if (acmod & 4) bit += 2;
+      if (acmod === 2) bit += 2;
+      lfe = (p[es + 6 + (bit >> 3)] >> (7 - (bit & 7))) & 1;
+    } else return;
+    layout = ACMOD_CHANNELS[acmod] + '.' + lfe;
+  } else if (p[es] === 0xff && (p[es + 1] & 0xf6) === 0xf0) {
+    layout = AAC_LAYOUTS[((p[es + 2] & 1) << 2) | (p[es + 3] >> 6)] || '';
+  } else if (p[es] === 0xff && (p[es + 1] & 0xe0) === 0xe0) {
+    layout = (p[es + 3] >> 6) === 3 ? '1.0' : '2.0';
+  } else return;
+  this.layouts[pid] = layout;
+};
+
+// { video, fps, kbps, layouts: { pid: '5.1' } } as read so far.
+StreamInfo.prototype.summary = function () {
+  var fps = 0;
+  if (this.deltas.length >= 4) {
+    var sorted = this.deltas.slice().sort(function (a, b) { return a - b; });
+    fps = Math.round(9000000 / sorted[sorted.length >> 1]) / 100;
+  }
+  return { video: this.sound.videoCodec || '', fps: fps, kbps: this.kbps, layouts: this.layouts, loop: this.loop };
+};
+
 // Seven null packets (PID 0x1fff), a datagram's worth, which a player drops.
 var NULLS = (function () {
   var p = allocBuffer(PACKET * 7);
@@ -483,6 +649,7 @@ var NULLS = (function () {
 
 module.exports = {
   TsAudio: TsAudio,
+  StreamInfo: StreamInfo,
   RadioMux: RadioMux,
   NULLS: NULLS,
   BLACK_PID: BLACK_PID,

@@ -5518,6 +5518,15 @@ async function visitHomeInternetTv(browser, base, problems) {
     // the stalls and retries are not what this checks.
     Object.defineProperty(HTMLMediaElement.prototype, 'onerror', { set: function () {}, get: function () { return null; } });
   });
+  // The channel list, from the menu OK held opens: Left opens the guide.
+  const listFromMenu = async () => {
+    await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 13, bubbles: true })));
+    await page.waitForSelector('#clItems .cl:has-text("Channel list")', { timeout: 4000 });
+    await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 13, bubbles: true })));
+    for (let i = 0; i < 12 && !/Channel list/.test((await page.locator('#clItems .cl.focus').allTextContents()).join()); i++) await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 40, bubbles: true })));
+    await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 13, bubbles: true })));
+    await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 13, bubbles: true })));
+  };
   const tv = [
     { id: 'p1:x1', pl: 'p1', key: 'x1',
       logo: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect width="120" height="60" fill="white"/></svg>'),
@@ -5666,12 +5675,12 @@ async function visitHomeInternetTv(browser, base, problems) {
     if (!await logo.evaluate(img => img === document.querySelector('#bdGlyph img') && img.naturalWidth > 0)) fail('toggling the banner lost its loaded logo');
     if (await bandUp()) await key(13);
     await page.waitForSelector('#player:not(.band)');
-    await key(37);
+    await listFromMenu();
     await page.waitForSelector('#player.list');
     if (/band/.test(await page.locator('#player').getAttribute('class'))) fail('the band came up with the channel list');
     await key(39);
     await page.waitForSelector('#player:not(.list)');
-    await key(37);
+    await listFromMenu();
     await page.waitForSelector('#player.list');
     const releasedBefore = await page.evaluate(() => window.released);
     await key(40);
@@ -5885,6 +5894,31 @@ async function visitHomeInternetTv(browser, base, problems) {
     // A hidden Home clock must not hide an independent guide clock.
     guideOverlay = false;
     guidePreview = 'off';
+    // Left: the guide on the channel's group, the channel playing on in its preview on one stream; Back is full screen again.
+    for (const view of ['compact', 'detailed']) {
+      guideView = view;
+      await page.goto(base + '/assets/home.html?mode=iptv');
+      await page.waitForSelector('#stage.guiding .gr.focus', { timeout: 4000 });
+      await key(13);
+      await page.waitForSelector('#stage.playing:not(.guiding)', { timeout: 4000 });
+      await playing();
+      if (/band/.test(await page.locator('#player').getAttribute('class'))) await key(461);
+      const asked = streams.length;
+      await key(37);
+      await page.waitForSelector('#stage.guiding.pinned #preview.on', { timeout: 4000 });
+      await page.waitForTimeout(400);
+      if (process.env.SHOTDIR) await page.screenshot({ path: process.env.SHOTDIR + '/pinned-' + view + '.png' });
+      const over = await page.evaluate(() => {
+        const box = id => document.getElementById(id).getBoundingClientRect();
+        return { grid: box('preview').top >= 0 && box('preview').bottom <= box('gBody').top, muted: document.getElementById('pvVideo').muted };
+      });
+      if (!over.grid) fail('the preview kept playing is cut off or covers the guide in ' + view);
+      if (over.muted) fail('the preview kept playing lost its sound in ' + view);
+      await key(40);
+      await key(461);
+      await page.waitForSelector('#stage.playing:not(.guiding)', { timeout: 4000 });
+      if (streams.length !== asked) fail('Left and Back opened the stream again in ' + view);
+    }
     // The last channel from the previous playback can be either station.
     tv.forEach(station => { station.radio = true; });
     for (const view of ['compact', 'detailed']) {
@@ -5972,7 +6006,7 @@ async function visitHomeInternetTv(browser, base, problems) {
     // The channel list closes first, on the same channel.
     started = streams.length;
     if (/band/.test(await page.locator('#player').getAttribute('class'))) await key(461);
-    await key(37);
+    await listFromMenu();
     await page.waitForSelector('#player.list', { timeout: 4000 });
     await key(461);
     await page.waitForSelector('#player:not(.list)');

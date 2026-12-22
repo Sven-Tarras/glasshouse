@@ -20,9 +20,14 @@
   var SUPER_RE = /[\u1d2c-\u1d6a\u1d9c-\u1dbf\u02b0-\u02ff\u2070-\u209f\u2c7d\u00b9\u00b2\u00b3]+/g;
   var WORDS = ['and', 'the', 'of', 'on', 'in', 'at', 'to', 'for', 'one', 'two', 'sky', 'mix', 'box', 'max', 'now', 'plus', 'gold', 'life', 'kids', 'news',
     'live', 'main', 'event', 'club', 'arena', 'extra', 'film', 'films', 'sport', 'sports', 'more', 'plus', 'red', 'blue', 'jr', 'pop', 'fox', 'hits'];
-  var KEEP_TAGS = /^(HD|FHD|UHD|4K|RAW|SD|HEVC|50FPS|60FPS|HDR)$/i;
+  var KEEP_TAGS = /^(HD|FHD|UHD|4K|RAW|SD|HEVC|50FPS|60FPS|HDR|720P|1080P|2160P|SAT|KABEL|WEB|MOBIL|LOWBIT)$/i;
   var TAIL_MARK = '(?:HD|FHD|UHD|SD|LQ|4K|8K|HEVC|H\\.?26[45]|RAW|HDR|\\d{2,3} ?FPS|\\d{3,4}P)';
   var TAIL_RE = new RegExp('\\s+(' + TAIL_MARK + '(?:/' + TAIL_MARK + ')*)$', 'i');
+  // The same in brackets, where the way it is received counts too: "Cinema HD (HEVC)", "News [720p]", "Sport HD (Web 1080p)", "(Sat)".
+  var BRACKET_MARK = '(?:' + TAIL_MARK + '|SAT|KABEL|CABLE|WEB|MOBILE?|LOW ?BIT|1080|720)';
+  var BRACKET_TAIL_RE = new RegExp('\\s*[(\\[](' + BRACKET_MARK + '(?:[/ ,]+' + BRACKET_MARK + ')*)[)\\]]$', 'i');
+  // As one tag each: "Low bit" and "lowbit", "Mobile" and "Mobil", "Cable" and "Kabel", a bare 1080 or 720 as 1080p or 720p.
+  var MARK_SAME = { LOW: '', BIT: 'LOWBIT', MOBILE: 'MOBIL', CABLE: 'KABEL', '1080': '1080P', '720': '720P' };
   var DECOR_RE = /[\u2190-\u21ff\u24b6-\u24e9\u25a0-\u25ff\u2600-\u27bf\u2b00-\u2bff]+/g;
   function titleCase(s) {
     if (/[a-z]/.test(s)) return s;
@@ -47,8 +52,9 @@
     name = name.replace(/\s+/g, ' ').replace(/^[\s\/|:&-]+|[\s\/|:&-]+$/g, '');
     // Marks written out at the end ("HARBOUR NEWS HEVC", "CHANNEL 1 HD/4K") go the same way as superscript ones.
     var m;
-    while ((m = TAIL_RE.exec(name))) {
-      var marks = m[1].replace(/\s/g, '').toUpperCase().split('/');
+    while ((m = TAIL_RE.exec(name) || BRACKET_TAIL_RE.exec(name))) {
+      var marks = m[1].replace(/low\s*bit/ig, 'LOWBIT').replace(/\s*([\/,])\s*/g, '/').replace(/\s+/g, '/').toUpperCase().split('/');
+      marks = marks.map(function (x) { return MARK_SAME.hasOwnProperty(x) ? MARK_SAME[x] : x; });
       for (var j = 0; j < marks.length; j++) if (KEEP_TAGS.test(marks[j]) && tags.indexOf(marks[j]) === -1) tags.push(marks[j]);
       name = name.slice(0, m.index).replace(/[\s\/|:-]+$/, '');
     }
@@ -60,7 +66,8 @@
   }
 
   // A quality tag as a viewer knows it: "UHD" is written 4K, and "FHD" Full HD.
-  var TAG_WORDS = { UHD: '4K', FHD: 'Full HD', '50FPS': '50 fps', '60FPS': '60 fps' };
+  var TAG_WORDS = { UHD: '4K', FHD: 'Full HD', '50FPS': '50 fps', '60FPS': '60 fps', '720P': '720p', '1080P': '1080p', '2160P': '2160p',
+    SAT: 'Sat', KABEL: 'Kabel', WEB: 'Web', MOBIL: 'Mobil', LOWBIT: 'Low bit' };
   function tagText(tags) {
     var out = [];
     (tags || []).forEach(function (tag) {

@@ -185,4 +185,76 @@ function home(keys) {
   console.log('  ✓ a change heard of during a read is not lost');
 })();
 
+(function () {
+  var x = home(['a']);
+  x.set(['a', 'zdf-hd', 'zdf-fhd', 'c'], 2);
+  x.lineup.channels[1].name = 'ZDF HD';
+  x.lineup.channels[2].name = 'ZDF FHD';
+  x.api.loadLineup(2);
+  assert.deepEqual(x.api.lineupItems().map(function (c) { return c.key; }), ['a', 'zdf-fhd', 'c'], 'two copies of a channel are one entry, the better picture');
+  x.open('a');
+  x.key('chUp');
+  x.run(1000);
+  assert.strictEqual(x.on(), 'zdf-fhd', 'channel up reaches it once');
+  x.fail();
+  assert.strictEqual(x.on(), 'zdf-hd', 'a copy that will not play gives way to the next');
+  x.run(1000);
+  assert.deepEqual(x.played, ['a', 'zdf-fhd', 'zdf-hd']);
+  assert.strictEqual(x.api.lineupItems().length, 3, 'still one entry');
+  // A copy in another section: one entry still.
+  x.set(['a', 'zdf-hd', 'zdf-fhd'], 3);
+  x.lineup.channels[1].name = 'ZDF HD';
+  x.lineup.channels[2].name = 'ZDF FHD';
+  x.lineup.channels[2].sid = 't';
+  x.lineup.sections.push({ id: 't', name: 'T', kind: 'group' });
+  x.api.loadLineup(3);
+  assert.deepEqual(x.api.lineupItems().map(function (c) { return c.key; }), ['a', 'zdf-hd'], 'across sections too, where the first copy stands');
+  console.log('  ✓ copies of a channel in other qualities are one entry, and one that fails gives way to the next');
+})();
+
+(function () {
+  var x = home(['a']);
+  var spelt = ['Crime+Investigation HD', 'Crime & Investigation (Sat)', 'Nick Jr.', 'Nick. Jr. HD', 'ANIXE HD Serie HD', 'Anixe Serie HD',
+    'Motorvision TV (Sat)', 'Motorvision+ TV HD', 'RTL', 'RTL+', 'Sport1', 'Sport1+', 'Warner TV Serie HD', 'Warner TV Serien',
+    'ZDF Neo HD', 'ZDFneo HD', 'RTL up HD', 'RTLup HD (Web 1080p)', 'Sky Sport 1', 'Sky Sport 10', 'Sky Sport UHD #1'];
+  x.set(spelt.map(function (n, i) { return 'c' + i; }), 2);
+  spelt.forEach(function (n, i) { x.lineup.channels[i].name = n; });
+  x.api.loadLineup(2);
+  assert.strictEqual(x.api.lineupItems().length, 14, 'seven channels spelt two ways are one entry each, RTL+, Sport1+, Sky Sport 10 and UHD #1 stay apart');
+  console.log('  ✓ a channel spelt two ways by the provider is one entry');
+})();
+
+(function () {
+  var x = home(['a']);
+  var spelt = ['Sky Sport 2 HD (Web 1080p)', 'Sky Sport 2 (Mobil)', 'Sky Sport 2 HD (Kabel)', 'Sky Sport 2 HD (720p)', 'Sky Sport 2 HD (Sat)',
+    'Sky Sport 2 HD', 'Sky Sport 2 FHD (Sat)', 'Sky Sport 2 (Web 720p)'];
+  x.set(['a', 'web1080', 'mobil', 'kabel', '720', 'sat', 'hd', 'fhd', 'web720'], 2);
+  spelt.forEach(function (n, i) { x.lineup.channels[i + 1].name = n; });
+  x.api.loadLineup(2);
+  assert.deepEqual(x.api.lineupItems().map(function (c) { return c.key; }), ['a', 'fhd'], 'the best copy that is not on the web');
+  x.open('fhd');
+  x.run(1000);
+  ['hd', 'sat', 'kabel', '720', 'web1080', 'web720', 'mobil'].forEach(function (next) {
+    x.fail();
+    assert.strictEqual(x.on(), next, 'then ' + next);
+    x.run(1000);
+  });
+  console.log('  ✓ copies on the web come after the others, copies for phones last');
+})();
+
+(function () {
+  // Marks in brackets are marks too: the three copies one channel.
+  var names = require('../server/assets/iptv-names.js');
+  var seen = ['DE: Sky Cinema Blockbuster HD', 'DE: Sky Cinema Blockbuster HD (HEVC)', 'DE: Sky Cinema Blockbuster HD (720p)'].map(names.tidyName);
+  assert.deepEqual(seen.map(function (n) { return n.name; }), ['Sky Cinema Blockbuster', 'Sky Cinema Blockbuster', 'Sky Cinema Blockbuster']);
+  assert.deepEqual(seen.map(function (n) { return names.tagText(n.tags); }), ['HD', 'HEVC HD', '720p HD']);
+  assert.strictEqual(names.tidyName('Pro7 (Austria)').name, 'Pro7 (Austria)', 'other words in brackets stay');
+  // How it is received counts as a mark in brackets: Sat, Kabel, Web with its size, Mobil, Low bit.
+  var ways = ['13th Street HD (Sat)', '13th Street HD (Web 1080)', 'RTL (Low bit)', 'X (Mobile)'].map(names.tidyName);
+  assert.deepEqual(ways.map(function (n) { return n.name + '|' + names.tagText(n.tags); }),
+    ['13th Street|Sat HD', '13th Street|Web 1080p HD', 'RTL|Low bit', 'X|Mobil']);
+  assert.strictEqual(names.tidyName('Y (Test)').name, 'Y (Test)');
+  console.log('  ✓ quality marks in brackets are read as marks');
+})();
+
 console.log('ALL test-home-iptv-lineup.js assertions passed!\n');

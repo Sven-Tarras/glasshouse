@@ -108,6 +108,8 @@ var HA_ENTITIES = [
   { id: 'last_wake_reason', type: 'sensor', name: 'Last TV Wake Reason', cat: 'diagnostics' },
   { id: 'iptv_channel', type: 'sensor', name: 'IPTV Channel', cat: 'controls' },
   { id: 'iptv_programme', type: 'sensor', name: 'IPTV Programme', cat: 'controls' },
+  { id: 'iptv_video', type: 'sensor', name: 'IPTV Video', cat: 'controls' },
+  { id: 'iptv_sound', type: 'sensor', name: 'IPTV Sound', cat: 'controls' },
   { id: 'play_state', type: 'sensor', name: 'Player State', cat: 'controls' },
   { id: 'sound_format', type: 'sensor', name: 'Sound Format', cat: 'controls' },
   { id: 'volume_up', type: 'button', name: 'Volume Up', cat: 'controls' },
@@ -688,11 +690,16 @@ function tvActivityState(stats, channel) {
   }
   var playing = !stats.tvOff && power.systemOn !== false && channel;
   var programme = playing && channel.programme;
+  var stream = playing && channel.stream;
   return {
     display_state: displayState,
     wake_reason: wakeReason,
     iptv_channel: playing && channel.name ? channel.name.slice(0, 255) : null,
-    iptv_programme: programme && programme.title ? programme.title.slice(0, 255) : null
+    iptv_programme: programme && programme.title ? programme.title.slice(0, 255) : null,
+    // "HEVC 50 fps", "E-AC-3 5.1": the bitrate and the track's language as attributes, as they change while it plays.
+    iptv_video: stream && stream.video ? stream.video + (stream.fps ? ' ' + stream.fps + ' fps' : '') : null,
+    iptv_sound: stream && stream.sound ? stream.sound + (stream.layout ? ' ' + stream.layout : '') : null,
+    iptv_stream: stream ? { video: stream.video, fps: stream.fps, kbps: stream.kbps, sound: stream.sound, channels: stream.layout, language: stream.lang } : null
   };
 }
 
@@ -860,6 +867,30 @@ function buildEntities(opts) {
           state_topic: topic.telemetry,
           value_template: '{{ value_json.tvActivity.iptv_programme if value_json.tvActivity else none }}',
           icon: 'mdi:television-guide'
+        }
+      },
+      {
+        type: 'sensor', id: 'iptv_video',
+        payload: {
+          name: 'IPTV Video',
+          state_topic: topic.telemetry,
+          value_template: '{{ value_json.tvActivity.iptv_video if value_json.tvActivity else none }}',
+          json_attributes_topic: topic.telemetry,
+          json_attributes_template: '{% set s = (value_json.tvActivity.iptv_stream if value_json.tvActivity else none) or {} %}' +
+            '{{ {"codec": s.get("video"), "fps": s.get("fps"), "bitrate_kbps": s.get("kbps")} | tojson }}',
+          icon: 'mdi:filmstrip'
+        }
+      },
+      {
+        type: 'sensor', id: 'iptv_sound',
+        payload: {
+          name: 'IPTV Sound',
+          state_topic: topic.telemetry,
+          value_template: '{{ value_json.tvActivity.iptv_sound if value_json.tvActivity else none }}',
+          json_attributes_topic: topic.telemetry,
+          json_attributes_template: '{% set s = (value_json.tvActivity.iptv_stream if value_json.tvActivity else none) or {} %}' +
+            '{{ {"codec": s.get("sound"), "channels": s.get("channels"), "language": s.get("language")} | tojson }}',
+          icon: 'mdi:surround-sound'
         }
       },
       {

@@ -3478,6 +3478,8 @@ html[lang="vi"] #srcTitle,html[lang="vi"] #plMode,html[lang="vi"] #pvMode,html[l
 
   // Medium or Large beside the clock; in the tile, the tile sets its size.
   function previewSizeClass() {
+    // The guide opened from the player has a size of its own (.pinned, home-iptv.css).
+    if (iptv.guide.open && iptv.guide.pin) return '';
     if (!layout || layout.livePreview !== true || layout.previewInTile === true) return '';
     // Each guide layout sizes its own preview.
     if (iptv.guide.open) return '';
@@ -3607,7 +3609,7 @@ html[lang="vi"] #srcTitle,html[lang="vi"] #plMode,html[lang="vi"] #pvMode,html[l
         !recents.open && !finder.open && !folder.open && !iptv.adder.open ? ' alt-tiles' : '') +
       (cardsOn() ? ' cards' : '') + (layout && layout.focusPulse === true ? ' pulse' : '') +
       (iptv.player.open ? ' playing' : '') + (iptv.adder.open ? ' adding' : '') +
-      (iptv.guide.open ? (layout && layout.guideView === 'detailed' ? ' guiding guide-detailed' : ' guiding guide-compact') : '') + previewSizeClass() +
+      (!iptv.guide.open ? '' : iptv.guide.pin ? ' guiding guide-detailed pinned' : layout && layout.guideView === 'detailed' ? ' guiding guide-detailed' : ' guiding guide-compact') + previewSizeClass() +
       (newsShown ? ' has-news' : '') + snowClass();
     // Home Assistant's media player shows IPTV while the guide or a player is up: told at once, not at the next heartbeat.
     var iptvUp = !!(iptv.player.open || iptv.guide.open);
@@ -3694,6 +3696,9 @@ html[lang="vi"] #srcTitle,html[lang="vi"] #plMode,html[lang="vi"] #pvMode,html[l
   // What the tile in focus would preview: a connected input or a TV channel.
   // Devices on one input share its key, so moving between them keeps the picture.
   function previewTarget() {
+    // The channel Left in the player left playing in the guide, whatever the focus and Live preview.
+    var pin = (iptv.guide.open || iptv.guide.pinning) && iptv.guide.pin;
+    if (pin && !document.hidden) return { key: 'tv' + pin.id, row: 'iptv', item: pin, port: 0, tv: true };
     if (!layout || document.hidden || opening) return null;
     if (iptv.guide.open && (layout.guidePreview === 'on' || layout.guidePreview === 'off')) {
       if (layout.guidePreview === 'off') return null;
@@ -3773,7 +3778,9 @@ html[lang="vi"] #srcTitle,html[lang="vi"] #plMode,html[lang="vi"] #pvMode,html[l
   }
 
   // The preview is silent unless Preview sound is on. The player always has sound.
+  // The guide's channel left playing from the player keeps its sound.
   function previewMuted() {
+    if ((iptv.guide.open || iptv.guide.pinning) && iptv.guide.pin) return false;
     return !layout || (iptv.guide.open && layout.guidePreview === 'on') || layout.previewSound !== true;
   }
 

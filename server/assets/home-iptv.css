@@ -136,6 +136,11 @@
 .playing.guiding #source:not(.none){visibility:visible;z-index:3}
 .playing.guiding #guide .gc:not(.focus),.playing.guiding #guide.plain .gr:not(.focus){background:rgba(24,25,27,.55)}
 .blue-grey .playing.guiding #guide .gc:not(.focus),.blue-grey .playing.guiding #guide.plain .gr:not(.focus){background:rgba(24,31,41,.55)}
+/* Opened from the player (Left), the channel playing on in a larger preview; the grid starts lower to leave it room. */
+.pinned #now{height:300px}
+.pinned #now #preview:not(.full){width:512px;height:288px}
+.pinned #preview:not(.full) #pvNote{line-height:288px}
+.pinned #guide{top:320px}
 .guiding #rows,.guiding #rail{visibility:hidden}
 /* Positioned: its tabs' offsetLeft, which keeps the chosen one in view, counts from here, not from #guide's padding. */
 #gTabs{position:relative;display:-webkit-flex;display:flex;-webkit-align-items:flex-end;align-items:flex-end;height:58px;border-bottom:1px solid #303236;white-space:nowrap;overflow:hidden;margin-right:390px}

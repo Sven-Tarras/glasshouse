@@ -1636,7 +1636,10 @@ function nownextJob(cb) {
 // ---------------------------------------------------------------- browse and search
 
 // "### UK General ###", "----- SPORT -----": a provider's heading in its list, not a channel.
-var SEPARATOR = /^\s*[#=*~\-_|\u2022]{2,}.*[#=*~\-_|\u2022]{2,}\s*$/;
+var SEPARATOR_MARKS = /^\s*[#=*~\-_|\u2022]{2,}.*[#=*~\-_|\u2022]{2,}\s*$/;
+// Unless it names a channel of the group's programme: "*** DYN Programm Guide ***" is a stream listing what is on.
+var SEPARATOR_CHANNEL = /(^|[^a-z0-9\u00e4\u00f6\u00fc])(guide|program|epg|\u00fcbersicht|uebersicht|schedule)/i;
+var SEPARATOR = { test: function (name) { return SEPARATOR_MARKS.test(name) && !SEPARATOR_CHANNEL.test(name); } };
 
 function entryOut(e, dupes) {
   // The group whole, as index.tsv has it: a group section and the dashboards match it exactly.

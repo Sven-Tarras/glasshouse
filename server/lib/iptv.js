@@ -47,6 +47,7 @@ var radioSound = require('./iptv-radiosound');
 var iptvIcy = require('./iptv-icy');
 var Splice = require('./iptv-splice').Splice;
 var TsAudio = require('./iptv-tsaudio').TsAudio;
+var StreamInfo = require('./iptv-tsaudio').StreamInfo;
 var RadioMux = require('./iptv-tsaudio').RadioMux;
 var TS_NULLS = require('./iptv-tsaudio').NULLS;
 /*
@@ -239,6 +240,9 @@ function loadState() {
     }
   });
   if (c && c.timeshift === true) config.timeshift = true;
+  if (c && c.tvPlayer === true) config.tvPlayer = true;
+  if (c && c.tsFirst === true) config.tsFirst = true;
+  if (c && typeof c.lastChannel === 'string' && c.lastChannel.length <= 200) config.lastChannel = c.lastChannel;
   if (c && typeof c.recordLead === 'number' && c.recordLead >= 0 && c.recordLead <= 15) config.recordLead = Math.floor(c.recordLead);
   if (c && typeof c.recordTail === 'number' && c.recordTail >= 0 && c.recordTail <= 60) config.recordTail = Math.floor(c.recordTail);
   if (c && typeof c.eventZone === 'number' && c.eventZone >= -720 && c.eventZone <= 840 && c.eventZone % 15 === 0) config.eventZone = c.eventZone;
@@ -1218,7 +1222,7 @@ function lineupDoc() {
 function rowStatus() {
   var lu = getLineup();
   var out = { count: lu.favourites.length, lineup: lu.channels.length, lineupRevision: lineupRevision, playlists: config.playlists.length,
-    label: null, state: null, since: null, timeshift: config.timeshift === true };
+    label: null, state: null, since: null, timeshift: config.timeshift === true, tsFirst: config.tsFirst === true };
   var used = {};
   lu.channels.forEach(function (c) { used[c.pl] = true; });
   var ids = Object.keys(used);
@@ -1297,6 +1301,8 @@ function status() {
     memory: { mode: memoryMode(), fallback: !!(lastPlan && lastPlan.fallback),
       available: memoryRead.available, needed: lastPlan ? lastPlan.needed : null },
     timeshift: { on: config.timeshift === true, stick: timeshift.stickNow() },
+    tvPlayer: config.tvPlayer === true,
+    tsFirst: config.tsFirst === true,
     eventZone: typeof config.eventZone === 'number' ? config.eventZone : null,
     health: healthStatus(),
     revision: revision
@@ -1373,6 +1379,7 @@ function playlistsAction(body, cb) {
       if (!next.user || !next.pass) return cb({ ok: false, error: 'login' });
       if (!label) next.label = hostOf(next.server);
       if (p && p.ts) next.ts = p.ts;
+      if (p && p.hls) next.hls = p.hls;
     }
     if (body.guide !== undefined) {
       next.guide = body.guide === '' || body.guide === null ? '' : httpUrl(body.guide);
@@ -1831,7 +1838,13 @@ function streamUrl(id, key, as) {
     // extension; the owner can choose either for a channel (setOutput).
     var switchable = p.kind === 'xtream' && /\.(m3u8|ts)(\?|$)/i.test(url) &&
       !(account && isArray(account.formats) && (account.formats.indexOf('m3u8') === -1 || account.formats.indexOf('ts') === -1));
-    if (switchable && isArray(p.ts) && p.ts.indexOf(key) !== -1) url = url.replace(/\.m3u8(\?|$)/i, '.ts$1');
+    /*
+     * As saved for the channel: with tsFirst every channel starts as MPEG-TS and
+     * hls lists those switched to HLS; without it, ts lists those switched to MPEG-TS.
+     */
+    var savedTs = config.tsFirst === true ? !(isArray(p.hls) && p.hls.indexOf(key) !== -1) : isArray(p.ts) && p.ts.indexOf(key) !== -1;
+    if (switchable && savedTs) url = url.replace(/\.m3u8(\?|$)/i, '.ts$1');
+    else if (switchable && config.tsFirst === true) url = url.replace(/\.ts(\?|$)/i, '.m3u8$1');
     if (switchable && as === 'ts') url = url.replace(/\.m3u8(\?|$)/i, '.ts$1');
     else if (switchable && as === 'hls') url = url.replace(/\.ts(\?|$)/i, '.m3u8$1');
     return { url: url, mpeg2: a.mpeg2, radio: a.radio === true, bitrate: radioBitrate(a, url), codec: a.radio && a.codec || '', format: p.kind === 'hdhomerun' || tvheadendLogin(p, url) ? 'ts' : /\.m3u8(\?|$)/i.test(url) ? 'hls' : /\.ts(\?|$)/i.test(url) ? 'ts' : 'unknown',
@@ -2498,7 +2511,7 @@ var tunerBusy = null;
 var soundTracks = {};
 function tracksOf(id, key) {
   var t = soundTracks[id + ':' + key];
-  return t ? { audio: t.audio, chosen: t.chosen, text: t.text } : null;
+  return t ? { audio: t.audio, chosen: t.chosen, text: t.text, info: t.info ? t.info.summary() : null } : null;
 }
 
 /*
@@ -2515,15 +2528,17 @@ var subtitleReaders = {};
 var relayRuns = 0;
 function relayTracks(at, sound) {
   // run: this relay's own, as its cues are counted from 1 again.
-  var reader = { tele: null, base: -1, latest: -1, run: ++relayRuns };
+  var reader = { tele: null, base: -1, latest: -1, run: ++relayRuns, tracks: null, info: new StreamInfo(sound) };
   (subtitleReaders[at] = subtitleReaders[at] || []).push(reader);
   sound.onTracks = function (tracks, chosen, subs) {
-    soundTracks[at] = { run: reader.run, audio: tracks, chosen: chosen, text: subs.map(function (x) {
+    reader.tracks = { run: reader.run, info: reader.info, audio: tracks, chosen: chosen, text: subs.map(function (x) {
       return { page: String(x.magazine) + (x.page < 16 ? '0' : '') + x.page.toString(16).toUpperCase(), lang: x.lang, hoh: x.hoh };
     }) };
+    soundTracks[at] = reader.tracks;
     if (subs.length && !reader.tele) reader.tele = new Teletext(subs);
   };
   sound.onPacket = function (p, pid) {
+    reader.info.packet(p, pid);
     if (reader.tele) reader.tele.packet(p, pid);
     if (pid !== sound.videoPid || !(p[1] & 0x40)) return;
     var pts = pesPts(p);
@@ -2539,7 +2554,15 @@ function releaseTracks(at, reader) {
   var open = subtitleReaders[at], n = open ? open.indexOf(reader) : -1;
   if (n !== -1) open.splice(n, 1);
   if (open && !open.length) delete subtitleReaders[at];
-  if (soundTracks[at] && soundTracks[at].run === reader.run) delete soundTracks[at];
+  /*
+   * Its tracks, unless another relay of the channel read them since; else the
+   * newest still open that read them: the TV's player opens a channel more
+   * than once (three at a time seen on a C4) and closes one that read them.
+   */
+  if (soundTracks[at] && soundTracks[at].run === reader.run) {
+    delete soundTracks[at];
+    for (var i = open ? open.length - 1 : -1; i >= 0; i--) if (open[i].tracks) { soundTracks[at] = open[i].tracks; break; }
+  }
 }
 
 // A packet's PES PTS, where it starts one with a PTS; else -1.
@@ -2641,29 +2664,41 @@ var relayStallMs = RELAY_STALL_MS;
 /*
  * A receiver's encoder serves one transcoded stream at a time: a second
  * request takes it, and the first is answered 502 (seen on the receiver
- * tried, with the second asked a second after the first). The TV's player
- * opens a channel a second time while the first plays (relayTracks), so a
- * transcoded channel's relays share one request to the encoder: each gets
- * its own view of the response, the stream from the moment it joined, and
- * the request ends when the last of them goes. lib.request's part the relay
- * uses: on('error'), end(), abort(), and of the response statusCode,
- * headers, data, end, error and close, pause() and resume().
+ * tried, with the second asked a second after the first). A provider's
+ * account may allow one connection, and drops every stream of it about
+ * every 20 s while more are open. The TV's player opens a channel a second
+ * time while the first plays (relayTracks; three at a time seen on a C4),
+ * and Home's preview and player can overlap, so a channel's relays share
+ * one request: each gets its own view of the response, the stream from the
+ * moment it joined, and the request ends when the last of them goes. The
+ * feed is keyed by the channel, not the link, so a relay joining after a
+ * panel's redirect joins the stream behind it rather than asking for a new
+ * token. lib.request's part the relay uses: on('error'), end(), abort(), and
+ * of the response statusCode, headers, data, end, error and close, pause()
+ * and resume().
  */
-var encoderFeeds = {};
-function encoderRequest(url, options, onResponse) {
-  var feed = encoderFeeds[url], req = /** @type {any} */ (new EventEmitter());
-  var sub = { req: req, up: null, onResponse: onResponse, paused: false };
+var sharedFeeds = {};
+/*
+ * A relay that holds the shared stream back that long while another reads
+ * is closed: a connection the TV's player stopped reading but kept open
+ * would otherwise stall the one it plays.
+ */
+var SHARE_STUCK_MS = 10000;
+var shareStuckMs = SHARE_STUCK_MS;
+function sharedRequest(feedKey, lib, onStuck, options, onResponse) {
+  var feed = sharedFeeds[feedKey], req = /** @type {any} */ (new EventEmitter());
+  var sub = { req: req, up: null, onResponse: onResponse, onStuck: onStuck, paused: false };
   if (!feed) {
-    feed = encoderFeeds[url] = { subs: [], up: null };
-    var forget = function () { if (encoderFeeds[url] === feed) delete encoderFeeds[url]; };
+    feed = sharedFeeds[feedKey] = { subs: [], up: null, stuckTimer: null };
+    var forget = function () { if (sharedFeeds[feedKey] === feed) delete sharedFeeds[feedKey]; };
     var each = function (ev, arg) {
       feed.subs.slice().forEach(function (x) {
         var to = x.up || (ev === 'error' ? x.req : null);
         if (to && (ev !== 'error' || to.listeners('error').length)) to.emit(ev, arg);
       });
     };
-    feed.real = http.request(options, function (up) {
-      // Not streaming: the next relay asks the encoder afresh.
+    feed.real = lib.request(options, function (up) {
+      // Not streaming (a redirect, a refusal): the next relay asks afresh.
       if (up.statusCode !== 200) forget();
       feed.up = up;
       up.socket.setTimeout(RELAY_IDLE_MS, function () { feed.real.abort(); });
@@ -2671,7 +2706,7 @@ function encoderRequest(url, options, onResponse) {
       up.on('data', function (chunk) { each('data', chunk); });
       up.on('end', function () { forget(); each('end'); });
       up.on('error', function (e) { forget(); each('error', e); });
-      up.on('close', function () { forget(); each('close'); });
+      up.on('close', function () { forget(); clearTimeout(feed.stuckTimer); each('close'); });
     });
     feed.real.on('error', function (e) { forget(); each('error', e); });
     feed.real.end();
@@ -2684,30 +2719,70 @@ function encoderRequest(url, options, onResponse) {
     if (at === -1) return;
     feed.subs.splice(at, 1);
     if (!feed.subs.length) {
-      if (encoderFeeds[url] === feed) delete encoderFeeds[url];
+      if (sharedFeeds[feedKey] === feed) delete sharedFeeds[feedKey];
+      clearTimeout(feed.stuckTimer);
       feed.real.abort();
-    } else if (sub.paused) pauseFeed(feed);
+    } else pauseFeed(feed);
   };
   return req;
 }
 
-// One relay's view of the encoder's response.
+// One relay's view of the shared response.
 function answerFeed(feed, sub) {
   if (sub.up) return;
   var up = sub.up = /** @type {any} */ (new EventEmitter());
   up.statusCode = feed.up.statusCode;
   up.headers = feed.up.headers;
   up.socket = { setTimeout: function () {} };
-  up.pause = function () { sub.paused = true; pauseFeed(feed); };
+  up.pause = function () { if (!sub.paused) { sub.paused = true; sub.pausedAt = nowMs(); } pauseFeed(feed); };
   up.resume = function () { sub.paused = false; pauseFeed(feed); };
   sub.onResponse(up);
 }
 
-// Held while any relay of it waits for its player to drain.
+// Held while any relay of it waits for its player to drain; one that holds it while another reads is closed in time.
 function pauseFeed(feed) {
   if (!feed.up) return;
-  if (feed.subs.some(function (x) { return x.paused; })) feed.up.pause();
-  else feed.up.resume();
+  var held = feed.subs.filter(function (x) { return x.paused; });
+  clearTimeout(feed.stuckTimer);
+  feed.stuckTimer = null;
+  if (!held.length) return feed.up.resume();
+  feed.up.pause();
+  if (held.length === feed.subs.length) return;
+  var since = Math.min.apply(null, held.map(function (x) { return x.pausedAt; }));
+  feed.stuckTimer = setTimeout(function () {
+    feed.stuckTimer = null;
+    feed.subs.filter(function (x) { return x.paused && nowMs() - x.pausedAt >= shareStuckMs; }).forEach(function (x) {
+      if (x.onStuck) x.onStuck(); else x.req.abort();
+    });
+    pauseFeed(feed);
+  }, Math.max(0, since + shareStuckMs - nowMs()));
+}
+
+/*
+ * A provider's relays open now, per playlist: { chan, since, stop }. An
+ * account that allows N connections has at most N channels relayed: a new
+ * channel closes the oldest other before it connects, so the panel never
+ * sees one more than it allows.
+ */
+var accountRelays = {};
+function makeRoomFor(id, chan, limit) {
+  var open = accountRelays[id] || [];
+  var others = [];
+  open.forEach(function (r) { if (r.chan !== chan && others.indexOf(r.chan) === -1) others.push(r.chan); });
+  // The recording for Pause reads its channel on a connection of its own, which counts as the oldest.
+  var rec = timeshift.recording(), recChan = rec && rec.indexOf(id + ':') === 0 ? rec.slice(id.length + 1) : null;
+  if (recChan !== null && recChan !== chan && others.indexOf(recChan) === -1) others.unshift(recChan);
+  while (others.length >= limit) {
+    var oldest = others.shift();
+    if (oldest === recChan) {
+      console.log('iptv: relay for ' + id + ' ended the recording of an older channel: the account allows ' + limit);
+      timeshift.release(id + ':' + chan);
+    }
+    open.filter(function (r) { return r.chan === oldest; }).forEach(function (r) {
+      console.log('iptv: relay for ' + id + ' closed an older channel: the account allows ' + limit);
+      r.stop();
+    });
+  }
 }
 
 function relayStream(id, key, req, res, as, pick) {
@@ -2731,10 +2806,14 @@ function relayStream(id, key, req, res, as, pick) {
   // Tvheadend pass streams can trip the restart detector mid-broadcast.
   // Forward the original packets and let the native player handle the timestamps.
   var login = tvheadendLogin(p, s.url);
-  var splice = tuner || login ? null : new Splice();
+  // native=1: the TV's own player reads it (tvPlayer), the stream as it comes; it reconnects itself.
+  var forNative = /[?&]native=1(&|$)/.test(String(req && req.url || ''));
+  var splice = tuner || login || forNative ? null : new Splice();
   // A tuner's channel: its sound tracks read, and the one chosen kept (lib/iptv-tsaudio).
   // The encoder's stream has a program of its own (1), not the channel's.
-  var sound = tuner ? new TsAudio(pick, p.kind === 'hdhomerun' || s.output === 'transcode' ? 0 : enigma2Program(s.url)) : null;
+  // A provider's MPEG-TS channel for Home's own player too, which plays one sound track:
+  // the one chosen is all it is sent. A provider's stream's first program is its channel.
+  var sound = tuner ? new TsAudio(pick, p.kind === 'hdhomerun' || s.output === 'transcode' ? 0 : enigma2Program(s.url)) : login ? null : new TsAudio(pick, -1);
   var reader = sound ? relayTracks(id + ':' + key, sound) : null;
   // One bounded log entry per tune. Separate waiting for HTTP, transport
   // bytes and the first packets ready for the TV's player.
@@ -2752,6 +2831,24 @@ function relayStream(id, key, req, res, as, pick) {
   var radio = tuner && s.radio ? new RadioMux(sound) : null;
   var sentAt = 0, keepAlive = null;
   function stopKeepAlive() { clearInterval(keepAlive); keepAlive = null; }
+  var feedKey = tuner ? (s.output === 'transcode' ? s.url : null) : id + ':' + key;
+  // Closed from here: an older channel of an account that allows no more, or a connection holding the shared stream back.
+  function stopOwn() {
+    if (closed) return;
+    hangUp();
+    if (res.headersSent) res.end(); else refuse(409, 'replaced');
+  }
+  var account = !tuner && cache.meta[id] && cache.meta[id].account;
+  var mark = { chan: key, since: nowMs(), stop: stopOwn };
+  if (!tuner) {
+    if (account && account.maxConnections > 0) makeRoomFor(id, key, account.maxConnections);
+    (accountRelays[id] = accountRelays[id] || []).push(mark);
+  }
+  function unmark() {
+    var open = accountRelays[id], at = open ? open.indexOf(mark) : -1;
+    if (at !== -1) open.splice(at, 1);
+    if (open && !open.length) delete accountRelays[id];
+  }
 
   // Before the stream has started, Home hears why; after, the stream is asked for again.
   function fail(code, why) {
@@ -2803,8 +2900,8 @@ function relayStream(id, key, req, res, as, pick) {
       if (upstream === mine) fail(code, why);
     }
     // Each hop its own request: a late timeout or error on one that redirected must not touch the next.
-    // A transcoded channel's relays share the one request its encoder serves (encoderRequest).
-    var mine = (tuner && s.output === 'transcode' ? encoderRequest.bind(null, link) : lib.request.bind(lib))(options, function (up) {
+    // A transcoded channel's relays share the one request its encoder serves, a provider's the one its account allows (sharedRequest).
+    var mine = (feedKey ? sharedRequest.bind(null, feedKey, lib, stopOwn) : lib.request.bind(lib))(options, function (up) {
       clearTimeout(connectTimer);
       if (tune) { tune.headersMs = nowMs() - requestedAt; tune.code = up.statusCode; }
       var to = up.headers.location;
@@ -2867,6 +2964,8 @@ function relayStream(id, key, req, res, as, pick) {
         if (upstream !== mine || closed) return;
         if (tune && tune.firstMs === undefined) tune.firstMs = nowMs() - requestedAt;
         var out = splice ? splice.feed(chunk) : sound ? sound.feed(chunk) : chunk;
+        // After the join, which passes whole packets: a reconnect leaves the sound tracks' reader nothing half read.
+        if (splice && sound && out && out.length) out = sound.feed(out);
         if (radio) out = out && out.length ? radio.feed(out) : null;
         if (out && out.length) {
           sentAt = nowMs();
@@ -2912,6 +3011,7 @@ function relayStream(id, key, req, res, as, pick) {
   function hangUp() {
     reportTune('closed');
     stopKeepAlive();
+    unmark();
     if (reader) releaseTracks(id + ':' + key, reader);
     if (closed) return;
     closed = true;
@@ -2921,7 +3021,7 @@ function relayStream(id, key, req, res, as, pick) {
   req.on('close', hangUp);
   res.on('close', hangUp);
   // Ended from this side (the tuner's stream over): no 'close' follows on every node.
-  res.on('finish', function () { stopKeepAlive(); if (reader) releaseTracks(id + ':' + key, reader); });
+  res.on('finish', function () { stopKeepAlive(); unmark(); if (reader) releaseTracks(id + ':' + key, reader); });
   ask(s.url, 0);
 }
 
@@ -2978,7 +3078,10 @@ function catchupUrl(id, key, start, end, cb) {
 
 function deliverStream(id, key, full, s, cb) {
   var at = id + ':' + key;
-  if (full) playing = at;
+  if (full) {
+    playing = at;
+    rememberLast(at);
+  }
   timeshift.release(at);
   /*
    * A tuner's channel plays through the TV's relay: it sends the stream port's
@@ -2999,8 +3102,33 @@ function deliverStream(id, key, full, s, cb) {
   }
   var local = timeshift.current(at);
   if (local) { s.url = local; s.timeshift = true; return cb(s); }
-  // Home's own player reads MPEG-TS through the relay (relayStream); the TV's player takes s.url.
-  if (s.format === 'ts' && !(owner && owner.kind === 'enigma2') && (RELAY_HTTPS || !/^https:/i.test(s.url))) s.relay = '/api/iptv/relay?pl=' + encodeURIComponent(id) + '&key=' + encodeURIComponent(key) + (s.as ? '&as=' + s.as : '');
+  // Home's own player reads MPEG-TS through the relay (relayStream), and so does the TV's (native=1):
+  // the relays of a channel share one connection, and an account's limit is kept (makeRoomFor).
+  var direct = s.url;
+  // tvPlayer: a provider's MPEG-TS channels go to the TV's own player, which plays Dolby sound and lists every track.
+  var nativeTs = config.tvPlayer === true && !(owner && owner.kind === 'hdhomerun');
+  if (s.format === 'ts' && !nativeTs && !(owner && owner.kind === 'enigma2') && (RELAY_HTTPS || !/^https:/i.test(s.url))) s.relay = '/api/iptv/relay?pl=' + encodeURIComponent(id) + '&key=' + encodeURIComponent(key) + (s.as ? '&as=' + s.as : '');
+  /*
+   * A provider's MPEG-TS channel: Home's own player plays one sound track, so
+   * the relay reads them and sends the one chosen alone (lib/iptv-tsaudio).
+   * tracks 'mse': the relay's list holds only while Home's player reads it;
+   * the TV's player, given every track, lists them itself.
+   */
+  if (s.relay && !(owner && owner.kind === 'hdhomerun')) {
+    s.url = s.relay + '&native=1';
+    s.relay += soundQuery(s.pick);
+    s.tracks = 'mse';
+  }
+  /*
+   * tvPlayer: the TV's player takes the channel through the relay too, every
+   * track passed on, so the relay reads their formats for its list (tracks
+   * 'native'): the player lists tracks by language alone. One connection, as
+   * an account may allow no second to read them from.
+   */
+  if (nativeTs && s.format === 'ts' && !(owner && owner.kind === 'enigma2') && (RELAY_HTTPS || !/^https:/i.test(s.url))) {
+    s.url = '/api/iptv/relay?pl=' + encodeURIComponent(id) + '&key=' + encodeURIComponent(key) + (s.as ? '&as=' + s.as : '') + '&native=1';
+    s.tracks = 'native';
+  }
   function live() {
     if (owner && owner.kind === 'hdhomerun') {
       s.hdhomerun = true;
@@ -3013,7 +3141,10 @@ function deliverStream(id, key, full, s, cb) {
     cb(s);
   }
   if (!full || config.timeshift !== true || s.format !== 'ts') return live();
-  timeshift.open(at, s.url, function (r) {
+  // The recording reads the provider itself: room made for it as for a relay.
+  var account = cache.meta[id] && cache.meta[id].account;
+  if (account && account.maxConnections > 0) makeRoomFor(id, key, account.maxConnections);
+  timeshift.open(at, direct, function (r) {
     if (!r) return live();
     s.url = r.url; s.timeshift = true; delete s.relay;
     cb(s);
@@ -3042,7 +3173,40 @@ function nowPlaying() {
   for (var i = 0; list && i < list.length; i++) {
     if (list[i][0] <= t && list[i][1] > t) prog = { title: list[i][2], start: list[i][0], end: list[i][1] };
   }
-  return { id: playing, name: name, pl: pl, logo: (a && a.logo) || null, programme: prog, at: t, pausable: config.timeshift === true };
+  return { id: playing, name: name, pl: pl, logo: (a && a.logo) || null, programme: prog, at: t, pausable: config.timeshift === true,
+    stream: streamFacts(pl, playing.slice(cut + 1)) };
+}
+
+// The channel played full screen last, kept over a restart: a launcher's Live TV tile starts it again.
+function rememberLast(at) {
+  if (config.lastChannel === at) return;
+  config.lastChannel = at;
+  try { saveConfig(); } catch (e) { console.error('iptv: could not save its settings: ' + (e.code || e.message)); }
+}
+// It, where it is still in the lineup and plays; else null.
+function lastChannel() {
+  var at = config.lastChannel, c = at ? getLineup().byId[at] : null;
+  return c && !c.missing && !c.unplayable ? at : null;
+}
+
+/*
+ * What the relay reads of a channel playing (relayTracks), for Home
+ * Assistant: the video's codec, frame rate and bitrate, and the sound track
+ * playing: the one chosen, else the first not for audio description. null
+ * where no relay reads it (HLS, a channel the TV's player reads itself).
+ */
+function streamFacts(pl, key) {
+  var t = tracksOf(pl, key);
+  if (!t) return null;
+  var info = t.info || {}, audio = t.audio || [], sound = null, i;
+  for (i = 0; i < audio.length && !sound; i++) if (audio[i].pid === t.chosen) sound = audio[i];
+  for (i = 0; i < audio.length && !sound; i++) if (!audio[i].ad) sound = audio[i];
+  sound = sound || audio[0] || null;
+  return {
+    video: info.video || null, fps: info.fps || null, kbps: info.kbps || null,
+    sound: sound ? sound.codec : null, layout: sound && info.layouts ? info.layouts[sound.pid] || null : null,
+    lang: sound && sound.lang ? sound.lang : null
+  };
 }
 
 /*
@@ -3075,6 +3239,38 @@ function setTimeshift(body) {
   try { saveConfig(); } catch (e) { config.timeshift = before; return { ok: false, error: 'save' }; }
   if (!body.on) timeshift.stop();
   console.log('iptv: live TV pause ' + (body.on ? 'on' : 'off'));
+  changed();
+  return { ok: true, on: body.on };
+}
+
+/*
+ * Every channel of an Xtream account that offers both starts as MPEG-TS
+ * rather than HLS; Yellow still switches one, kept in the playlist's hls.
+ */
+function setTsFirst(body) {
+  if (!body || typeof body.on !== 'boolean') return { ok: false, error: 'on' };
+  var before = config.tsFirst;
+  if (body.on) config.tsFirst = true;
+  else delete config.tsFirst;
+  try { saveConfig(); } catch (e) { config.tsFirst = before; return { ok: false, error: 'save' }; }
+  console.log('iptv: Xtream channels start as ' + (body.on ? 'MPEG-TS' : 'HLS'));
+  changed();
+  return { ok: true, on: body.on };
+}
+
+/*
+ * A provider's MPEG-TS channels played in the TV's own player rather than
+ * Home's: every sound format, Dolby included, and the player's own list of
+ * tracks, without Home's player's cushion and joins for a provider that
+ * stalls. HLS channels play there already.
+ */
+function setTvPlayer(body) {
+  if (!body || typeof body.on !== 'boolean') return { ok: false, error: 'on' };
+  var before = config.tvPlayer;
+  if (body.on) config.tvPlayer = true;
+  else delete config.tvPlayer;
+  try { saveConfig(); } catch (e) { config.tvPlayer = before; return { ok: false, error: 'save' }; }
+  console.log('iptv: MPEG-TS in the TV\'s player ' + (body.on ? 'on' : 'off'));
   changed();
   return { ok: true, on: body.on };
 }
@@ -3259,14 +3455,16 @@ function setOutput(body) {
   if (!p || (p.kind !== 'xtream' && !(p.kind === 'enigma2' && tunerOutputs(p).length > 1))) return { ok: false, error: 'no-playlist' };
   if (typeof key !== 'string' || !/^[a-z][0-9a-z]{1,24}$/.test(key)) return { ok: false, error: 'key' };
   if (p.kind === 'enigma2') return setTunerOutput(p, key, body.output);
-  var list = isArray(p.ts) ? p.ts.filter(function (k) { return k !== key; }) : [];
-  if (body.output === 'ts') {
+  // With tsFirst the exceptions are the channels switched to HLS (hls), else those switched to MPEG-TS (ts).
+  var field = config.tsFirst === true ? 'hls' : 'ts';
+  var list = isArray(p[field]) ? p[field].filter(function (k) { return k !== key; }) : [];
+  if (body.output === field) {
     if (list.length >= TS_MAX) return { ok: false, error: 'too-many' };
     list.push(key);
   }
-  var before = p.ts;
-  p.ts = list;
-  try { saveConfig(); } catch (e) { p.ts = before; return { ok: false, error: 'save' }; }
+  var before = p[field];
+  p[field] = list;
+  try { saveConfig(); } catch (e) { p[field] = before; return { ok: false, error: 'save' }; }
   console.log('iptv: ' + p.id + ':' + key + ' plays as ' + (body.output === 'ts' ? 'MPEG-TS' : 'HLS'));
   return { ok: true, output: body.output === 'ts' ? 'ts' : 'hls' };
 }
@@ -3500,7 +3698,7 @@ function fireReminder(r) {
  * @param {{ stateDir?: string, launch?: function(function(): void): void, clients?: function(): string[],
  *   version?: string, luna?: any, Subscription?: any, busSubscribe?: any, nowMs?: function(): number, onChange?: function(): void, onFront?: function(): void, onReminder?: function(Object): void, catchupMs?: number, recordPartBytes?: number, recordStatusMs?: number,
  *   procDir?: string, nodePath?: string, usbRoot?: string, mountsFile?: string, timeshiftChunkBytes?: number,
- *   timeshiftMaxBytes?: number, timeshiftSpareBytes?: number, timeshiftMinBytes?: number, relayRetryMs?: number[], relayStallMs?: number,
+ *   timeshiftMaxBytes?: number, timeshiftSpareBytes?: number, timeshiftMinBytes?: number, relayRetryMs?: number[], relayStallMs?: number, shareStuckMs?: number,
  *   probeFn?: function(string, function({ status: number, contentType: string, url: string, body: string }): void, { sameOriginOnly?: boolean }=): void }} opts
  */
 function init(opts) {
@@ -3516,6 +3714,7 @@ function init(opts) {
   if (opts.probeFn !== undefined) probeFn = opts.probeFn;
   relayRetryMs = opts.relayRetryMs || RELAY_RETRY_MS;
   relayStallMs = opts.relayStallMs || RELAY_STALL_MS;
+  shareStuckMs = opts.shareStuckMs || SHARE_STUCK_MS;
   if (opts.onChange) changedFn = opts.onChange;
   if (opts.onFront) frontFn = opts.onFront;
   if (opts.onReminder) reminderFn = opts.onReminder;
@@ -3653,6 +3852,8 @@ module.exports = {
   soundPick: soundPick,
   timeshiftStats: timeshiftStats,
   setTimeshift: setTimeshift,
+  setTvPlayer: setTvPlayer,
+  setTsFirst: setTsFirst,
   timeshiftStatus: timeshiftStatus,
   schedulePath: schedulePath,
   lease: lease,
@@ -3670,6 +3871,10 @@ module.exports = {
   _tick: tick,
   _catchUp: catchUp,
   _gc: gc,
+  lastChannel: lastChannel,
   _isLoopbackHost: isLoopbackHost,
+  _sharedRequest: sharedRequest,
+  _makeRoomFor: makeRoomFor,
+  _accountRelays: function () { return accountRelays; },
   BUDGET: BUDGET
 };
