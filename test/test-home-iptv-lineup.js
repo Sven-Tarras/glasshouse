@@ -214,6 +214,18 @@ function home(keys) {
 
 (function () {
   var x = home(['a']);
+  var channels = [['*** DYN Programm Guide ***', 'DYN'], ['*** DYN Programm Guide ***', 'DYN (Backup)'], ['DE: DYN Event 1 HD', 'DYN'],
+    ['DE: DYN Event 1 FHD', 'DYN'], ['DE: DYN Event 1 HD', 'DYN (Backup)'], ['Eurosport 1 HD', 'Sport'], ['Eurosport 1 FHD', 'Sport (Backup)']];
+  x.set(channels.map(function (c, i) { return 'g' + i; }), 2);
+  channels.forEach(function (c, i) { x.lineup.channels[i].name = c[0]; x.lineup.channels[i].group = c[1]; });
+  x.api.loadLineup(2);
+  assert.deepEqual(x.api.lineupItems().map(function (c) { return c.id; }), ['p:g0', 'p:g1', 'p:g3', 'p:g4', 'p:g6'],
+    'each guide its own entry, an event one per group, other channels one across groups');
+  console.log('  \u2713 programme guides are never copies, and numbered event channels only within their group');
+})();
+
+(function () {
+  var x = home(['a']);
   var spelt = ['Crime+Investigation HD', 'Crime & Investigation (Sat)', 'Nick Jr.', 'Nick. Jr. HD', 'ANIXE HD Serie HD', 'Anixe Serie HD',
     'Motorvision TV (Sat)', 'Motorvision+ TV HD', 'RTL', 'RTL+', 'Sport1', 'Sport1+', 'Warner TV Serie HD', 'Warner TV Serien',
     'ZDF Neo HD', 'ZDFneo HD', 'RTL up HD', 'RTLup HD (Web 1080p)', 'Sky Sport 1', 'Sky Sport 10', 'Sky Sport UHD #1'];
