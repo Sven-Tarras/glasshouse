@@ -242,6 +242,10 @@ function favouriteTiles(kind, hasPlaylist, gone) {
     .sort(function (a, b) { return (b.a || 0) - (a.a || 0) || (a.n < b.n ? -1 : 1); })
     .map(function (f) { return withPlaylist(kind, [copyOf(f)], f.pl)[0]; });
 }
+// The favourites changed lately, a series by a new episode.
+function favouriteNews(kind, hasPlaylist) {
+  return favouriteTiles(kind, hasPlaylist).filter(function (f) { return f.a > nowMs() / 1000 - NEWS_S; });
+}
 function copyOf(f) { var out = {}; Object.keys(f).forEach(function (k) { out[k] = f[k]; }); return out; }
 
 function dropPlaylist(pl) {
@@ -289,7 +293,7 @@ function page(kind, dir, index, choices, notNew, pl, cat, n) {
     var hidden = {}, fresh = readJson(path.join(dir, cat + '.json')), news = [], has = {};
     hiddenIds(index, choices).forEach(function (id) { hidden[id] = true; });
     if (cat === 'new') {
-      news = favouriteTiles(kind, function (p) { return p === pl; }).filter(function (f) { return f.a > nowMs() / 1000 - NEWS_S; });
+      news = favouriteNews(kind, function (p) { return p === pl; });
       news.forEach(function (f) { has[f.id] = true; });
     }
     var others = (fresh && fresh.items || []).filter(function (f) {
@@ -311,6 +315,7 @@ module.exports = {
   setFavourite: setFavourite,
   favouriteIds: favouriteIds,
   favouriteTiles: favouriteTiles,
+  favouriteNews: favouriteNews,
   refreshFavourites: refreshFavourites,
   dropPlaylist: dropPlaylist,
   isHidden: isHidden,

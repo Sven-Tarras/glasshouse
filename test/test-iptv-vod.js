@@ -201,9 +201,11 @@ function favourites(id) {
   function ids(cat) { return iptv.vodPage('series', id, cat, 0).items.map(function (f) { return f.id; }); }
   assert.deepEqual(ids('first'), ['41', '40'], 'the highest ids until more are seen');
   assert.deepEqual(iptv.vod('series', true).first, [id]);
+  assert.strictEqual(iptv.vod('series', true).episodes, undefined, 'without favourites, every series is news');
   assert.deepEqual(iptv.vodPage('series', id, '7', 0, true).items[1], { pl: id, id: '40', n: 'Tides', c: '7', y: 2010 }, 'no poster for the dashboard');
   iptv.setVodFavourite({ kind: 'series', pl: id, id: '40', on: true }, function (r) {
     assert.deepEqual(r, { ok: true, on: true });
+    assert.deepEqual(iptv.vod('series', true).episodes, [], 'a favourite without a new episode is no news');
     assert.strictEqual(iptv.vod('series', true).favourites[0].p, 'http://img.test/s.jpg');
     assert.strictEqual(iptv.vod('series', false).favourites[0].p, undefined);
     assert.ok(iptv.setVod({ kind: 'series', pl: id, id: '7', hidden: true }).ok);
@@ -221,6 +223,7 @@ function favourites(id) {
         more.push({ series_id: 41, name: 'Later Tides', category_id: '7', last_modified: String(now) });
         read2(function () {
           assert.deepEqual(ids('first').slice(0, 3), ['60', '9', '55'], 'those not seen before lead, whatever their id');
+          assert.deepEqual(iptv.vod('series', true).episodes.map(function (f) { return f.id; }), ['41'], 'only the favourites\' new episodes');
           assert.deepEqual(ids('new').slice(0, 2), ['41', '60'], 'a favourite changed lately leads the new ones');
           iptv.setVodFavourite({ kind: 'series', pl: id, id: '40', on: false }, function () {
             assert.deepEqual(iptv.vod('series', true).favourites.map(function (f) { return f.n; }), ['Later Tides'], 'a favourite follows the list');

@@ -5591,7 +5591,7 @@ async function visitSeries(browser, base, problems) {
   await page.route('**/api/home/beat', r => r.fulfill({ json: { ok: true, front: true } }));
   await page.route('**/api/iptv/lease', r => r.fulfill({ json: { ok: true } }));
   await page.route('**/api/iptv/vod?*', r => r.fulfill({ json: { ok: true, on: true, state: 'ready', total: 5, playlists: ['p1'], first: ['p1'], categories: [],
-    favourites: starred.map(f => ({ ...tile(+f.id), fav: true })),
+    favourites: starred.map(f => ({ ...tile(+f.id), fav: true })), episodes: starred.length ? starred.map(f => ({ ...tile(+f.id), fav: true })) : undefined,
     continuing: new URL(r.request().url()).searchParams.get('kind') === 'series' ? [{ ...tile(3), ep: { id: '102', s: 1, e: 2 }, pos: 600, dur: 2400 }] : [] } }));
   await page.route('**/api/iptv/vod/**', r => {
     const u = new URL(r.request().url()), q = u.searchParams, what = u.pathname.split('/').pop();
@@ -5618,6 +5618,7 @@ async function visitSeries(browser, base, problems) {
     await key(405);
     if (!await waitUntil(page, () => page.evaluate(() => window.TVWebFilms.state().rows[1].cat === 'favourites'))) fail('Yellow added no favourite');
     if (await page.locator('#title').textContent() !== 'Series 9') fail('a favourite added moved the focus to ' + await page.locator('#title').textContent());
+    if (await page.evaluate(() => window.TVWebFilms.state().rows.map(r => r.cat).join(' ')) !== 'continue favourites first episodes') fail('the rows with a favourite: ' + await page.evaluate(() => window.TVWebFilms.state().rows.map(r => r.cat).join(' ')));
     if (await page.locator('.film.on .fav').count() !== 1) fail('the favourite has no star');
     await key(38); await key(38);
     await key(13);

@@ -139,7 +139,9 @@
     (overview.first || []).forEach(function (pl) {
       rows.push(keep && old[pl + '/first'] || { title: t('home.series.first', 'New series'), pl: pl, cat: 'first', items: [], pages: 0, more: true, loading: false, col: 0 });
     });
-    (overview.playlists || []).forEach(function (pl) {
+    if (overview.episodes) {
+      if (overview.episodes.length) rows.push({ title: t('home.series.episodes', 'New episodes of the favourites'), cat: 'episodes', items: overview.episodes, more: false, col: 0 });
+    } else (overview.playlists || []).forEach(function (pl) {
       rows.push(keep && old[pl + '/new'] || { title: t('home.films.new', 'Recently added'), pl: pl, cat: 'new', items: [], pages: 0, more: true, loading: false, col: 0 });
     });
     overview.categories.forEach(function (c) { rows.push(keep && old[c.pl + '/' + c.id] || categoryRow(c)); });

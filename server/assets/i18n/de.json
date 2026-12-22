@@ -79,6 +79,7 @@
  "home.films.starOff": {"text": "{name} aus den Favoriten entfernen", "from": "Take {name} off the favourites"},
  "home.films.starOn": {"text": "{name} zu den Favoriten hinzufügen", "from": "Put {name} with the favourites"},
  "home.films.more": {"text": "Mehr anzeigen", "from": "Show more"},
+ "home.series.episodes": {"text": "Neue Folgen deiner Favoriten", "from": "New episodes of the favourites"},
  "home.films.openOnTv": {"text": "Am Fernseher öffnen", "from": "Open on TV"},
  "home.tv.tsFirstTitle": {"text": "Xtream-Sender als MPEG-TS starten", "from": "Start Xtream channels as MPEG-TS"},
  "home.tv.tsFirstDesc": {"text": "Wo der Anbieter beides anbietet, startet jeder Sender als MPEG-TS statt als HLS. Gelb schaltet einen Sender weiterhin um, und der Fernseher merkt es sich.", "from": "Where the provider offers both, every channel starts as MPEG-TS rather than HLS. Yellow still switches a channel, and the TV remembers it."},

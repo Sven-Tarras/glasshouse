@@ -3375,6 +3375,8 @@ function vodOverview(kind, tiles) {
     out.playlists = sources.filter(function (p) { return !!cache[kind][p.id]; }).map(function (p) { return p.id; });
     out.continuing = vod.continuing(kind, function (id) { return !!playlist(id); });
     out.favourites = vod.favouriteTiles(kind, function (id) { return !!playlist(id); });
+    // With favourite series, only their new episodes are news: among thousands of series the rest hides them.
+    if (kind === 'series' && out.favourites.length) out.episodes = vod.favouriteNews(kind, function (id) { return !!playlist(id); });
     // The accounts with a "New series" row: none before a list has been read that tells them, or with their categories hidden.
     if (kind === 'series') out.first = out.playlists.filter(function (id) { return (vodPage(kind, id, 'first', 0).items || []).length > 0; });
   } else out.favourites = vod.favouriteTiles(kind, function (id) { return !!playlist(id); }, true).map(vodRow);
