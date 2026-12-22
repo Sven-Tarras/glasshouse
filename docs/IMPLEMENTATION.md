@@ -125,6 +125,14 @@ its own, `lib/iptv-worker.js` with its readers in `lib/iptv-parse.js`:
   300. In either mode a job also needs 70 MB free where the snapshots live (`df`). Its output is not known before it runs, so the
   worker counts every byte it writes and stops with `disk` once only 50 MB
   would be left.
+- **Films are read in pages.** The `vod` job (`lib/iptv-vod-job.js`) streams
+  the Xtream account's film list, which can hold tens of thousands, sorts one
+  category at a time and publishes files of 60 films, so the server only
+  passes on a small file for each stretch of a row (`lib/iptv-vod.js`) and the
+  film page (`assets/vod.html`) draws only the tiles near the focus. A refusal of the
+  films does not mark the login refused, as an account may have channels alone.
+  The film goes to the TV's `<video>` as the provider's own link, not through
+  the relay: the player reads an MKV's index at its end and seeks by byte range.
 - **Home can draw the IPTV Guide tile from the catalogue alone.** With
   channels in the lineup and none pinned, Home draws its rows before loading
   the player and guide. An early OK on the guide tile waits for the lineup

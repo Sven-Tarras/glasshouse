@@ -1,0 +1,162 @@
+/**
+ * test/test-iptv-vod.js - an Xtream account's films: their names tidied, the
+ * list read by a real worker from a local provider, its pages, search,
+ * details and play link, hidden categories and where a film was left
+ */
+
+var assert = require('assert');
+var fs = require('fs');
+var os = require('os');
+var path = require('path');
+var http = require('http');
+var urlLib = require('url');
+
+console.log('Running test-iptv-vod.js ...');
+
+var job = require('../server/lib/iptv-vod-job');
+
+(function () {
+  function tidy(raw) { var t = job.tidyTitle(raw); return [t.name, t.year, t.tags.join(' ')]; }
+  assert.deepEqual(tidy('DE - Harbour Lights (1995) 4K'), ['Harbour Lights', 1995, '4K']);
+  assert.deepEqual(tidy('|DE| Harbour Lights [2021] [FHD]'), ['Harbour Lights', 2021, 'FHD']);
+  assert.deepEqual(tidy('DE: Quay: The Return - 2019'), ['Quay: The Return', 2019, '']);
+  assert.deepEqual(tidy('4K-DE - Harbour Lights (HDR/HEVC)'), ['Harbour Lights', 0, 'HDR HEVC']);
+  assert.deepEqual(tidy('SPIDER-MAN 2'), ['SPIDER-MAN 2', 0, ''], 'a dash without spaces is the title\'s');
+  assert.deepEqual(tidy('1917'), ['1917', 0, ''], 'a year alone is a title');
+  assert.deepEqual(tidy('2012 (2009)'), ['2012', 2009, '']);
+  assert.strictEqual(job.posterUrl('https://image.tmdb.org/t/p/w600_and_h900_bestv2/a.jpg'), 'https://image.tmdb.org/t/p/w342/a.jpg');
+  assert.strictEqual(job.posterUrl('javascript:alert(1)'), '');
+  assert.strictEqual(job.posterUrl('http://img.test/a".jpg'), '');
+  assert.strictEqual(job.filmOf({ stream_id: '../1', name: 'x' }), null, 'only a number is an id');
+  assert.deepEqual(job.infoOf({ info: [] }), {}, 'a panel that knows nothing');
+  console.log('  ✓ names, posters and records are read');
+})();
+
+var CURL = ['/usr/bin/curl', '/usr/local/bin/curl', '/opt/homebrew/bin/curl'].filter(function (c) { return fs.existsSync(c); })[0];
+if (!CURL) {
+  console.log('  - skipped: no curl to download with');
+  console.log('ALL test-iptv-vod.js assertions passed!\n');
+  process.exit(0);
+}
+
+var FILMS = 130, refuse = false, asked = {};
+var provider = http.createServer(function (req, res) {
+  var q = urlLib.parse(req.url, true).query, action = q.action || '';
+  asked[action] = (asked[action] || 0) + 1;
+  if (q.username !== 'sven' || q.password !== 'pa ss') { res.writeHead(403); return res.end(); }
+  function json(v) { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(v)); }
+  if (!action) return json({ user_info: { auth: 1, status: 'Active', max_connections: '2', allowed_output_formats: ['ts'] }, server_info: {} });
+  if (action === 'get_live_categories') return json([{ category_id: '1', category_name: 'News' }]);
+  if (action === 'get_live_streams') return json([{ stream_id: 5, name: 'Quay One', category_id: '1' }]);
+  if (action === 'get_vod_categories') return json([{ category_id: '7', category_name: 'Drama' }, { category_id: '8', category_name: 'XXX' }, { category_id: '9', category_name: 'Empty' }]);
+  if (action === 'get_vod_streams') {
+    if (refuse) { res.writeHead(403); return res.end(); }
+    var list = [];
+    for (var i = 0; i < FILMS; i++) list.push({ stream_id: 100 + i, name: 'DE - Harbour ' + i + ' (2001)', category_id: '7', added: String(1000 + i), container_extension: 'mkv', stream_icon: 'http://img.test/' + i + '.jpg', rating: '7.25' });
+    list.push({ stream_id: 900, name: 'Late', category_id: '8', added: '999999', container_extension: 'mp4' });
+    return json(list);
+  }
+  if (action === 'get_vod_info') return json({ info: { plot: 'A harbour.', duration_secs: 5400, audio: { codec_name: 'eac3', channels: 6 }, video: { codec_name: 'hevc', width: 3840 } } });
+  res.writeHead(404); res.end();
+});
+
+var stateDir = fs.mkdtempSync ? fs.mkdtempSync(path.join(os.tmpdir(), 'vod-test-')) : path.join(os.tmpdir(), 'vod-test-' + process.pid);
+if (!fs.existsSync(stateDir)) fs.mkdirSync(stateDir);
+function remove(p) {
+  if (!fs.existsSync(p)) return;
+  if (fs.lstatSync(p).isDirectory()) { fs.readdirSync(p).forEach(function (n) { remove(path.join(p, n)); }); fs.rmdirSync(p); } else fs.unlinkSync(p);
+}
+process.on('exit', function () { remove(stateDir); });
+
+var iptv = require('../server/lib/iptv');
+var waiting = null;
+function when(test, cb) {
+  waiting = { test: test, cb: cb };
+  check();
+}
+function check() {
+  if (!waiting || !waiting.test()) return;
+  var cb = waiting.cb;
+  waiting = null;
+  setImmediate(cb);
+}
+var guard = setTimeout(function () { throw new Error('no answer: ' + JSON.stringify(iptv.vod(false))); }, 30000);
+
+provider.listen(0, '127.0.0.1', function () {
+  iptv.init({ stateDir: stateDir, clients: function () { return [CURL]; }, onChange: check, catchupMs: 3600000 });
+  iptv.start();
+  assert.strictEqual(iptv.vod(false).state, 'none', 'no account, no films');
+  iptv.playlistsAction({ action: 'add', kind: 'xtream', server: 'http://127.0.0.1:' + provider.address().port, user: 'sven', pass: 'pa ss' }, function (r) {
+    assert.ok(r.ok, JSON.stringify(r));
+    var id = r.id;
+    when(function () { return iptv.status().playlists[0].channels === 1 || !!iptv._state().current[id].snap; }, function () {
+      assert.strictEqual(iptv.vod(false).state, 'off');
+      assert.ok(!asked.get_vod_streams, 'not read before the owner asks for them');
+      iptv.setVod({ on: true });
+      when(function () { return iptv.vod(false).state === 'ready'; }, function () { read(id); });
+    });
+  });
+});
+
+function read(id) {
+  var all = iptv.vod(false), tv = iptv.vod(true);
+  assert.strictEqual(all.total, FILMS + 1);
+  assert.deepEqual(all.categories.map(function (c) { return [c.name, c.count, !!c.hidden]; }), [['Drama', 130, false], ['XXX', 1, true]], 'an empty category is left out, one for adults hidden');
+  assert.deepEqual(tv.categories.map(function (c) { return c.id; }), ['7'], 'the film page has only those shown');
+  var first = iptv.vodPage(id, '7', 0), last = iptv.vodPage(id, '7', 2);
+  assert.strictEqual(first.items.length, 60);
+  assert.deepEqual(first.items[0], { id: '229', n: 'Harbour 129', c: '7', x: 'mkv', y: 2001, r: 7.3, p: 'http://img.test/129.jpg', pl: id }, 'the newest first');
+  assert.strictEqual(last.items.length, 10);
+  assert.strictEqual(iptv.vodPage(id, '7', 3).ok, false);
+  assert.strictEqual(iptv.vodPage(id, '../../config', 0).ok, false, 'a category is no path');
+  assert.strictEqual(iptv.vodPage(id, 'new', 0).items[0].n, 'Harbour 129', 'a hidden category\'s film is not among the new ones');
+  assert.ok(iptv.setVod({ pl: id, id: '8', hidden: false }).ok);
+  assert.strictEqual(iptv.vodPage(id, 'new', 0).items[0].n, 'Late', 'shown again, it is');
+  assert.ok(iptv.setVod({ pl: id, id: '8', hidden: true }).ok);
+  console.log('  ✓ films are read by category, newest first, with the hidden left out');
+
+  assert.strictEqual(iptv.vodPlay(id, '1/../2', 'mkv'), null);
+  assert.strictEqual(iptv.vodPlay(id, '229', 'm/k'), null);
+  var closed = 0;
+  iptv._accountRelays()[id] = [{ chan: 'x5', stop: function () { closed++; } }];
+  assert.strictEqual(iptv.vodPlay(id, '229', 'mkv').url, 'http://127.0.0.1:' + provider.address().port + '/movie/sven/pa%20ss/229.mkv');
+  assert.strictEqual(closed, 1, 'a channel relayed from the account gives way');
+  delete iptv._accountRelays()[id];
+  console.log('  ✓ a film\'s link is the account\'s, and its channels give way to it');
+
+  var film = first.items[0];
+  assert.strictEqual(iptv.setVodProgress({ pl: id, film: film, pos: 20, dur: 5400 }).kept, false, 'only looked into');
+  assert.ok(iptv.setVodProgress({ pl: id, film: film, pos: 600, dur: 5400 }).kept);
+  assert.strictEqual(iptv.vodPlay(id, '229', 'mkv').pos, 600);
+  assert.strictEqual(iptv.vod(true).continuing[0].n, 'Harbour 129');
+  assert.strictEqual(iptv.vodPage(id, '7', 0).items[0].pos, 600);
+  iptv.setVodProgress({ pl: id, film: film, pos: 5300, dur: 5400 });
+  assert.strictEqual(iptv.vod(true).continuing.length, 0, 'watched to its credits');
+  assert.strictEqual(iptv.vodPage(id, '7', 0).items[0].seen, true);
+  iptv.setVodProgress({ pl: id, film: film, forget: true });
+  assert.strictEqual(iptv.vodPage(id, '7', 0).items[0].seen, undefined);
+  assert.strictEqual(iptv.setVodProgress({ pl: '../x', film: film, pos: 600 }).ok, false);
+  console.log('  ✓ where a film was left is kept until it is finished');
+
+  iptv.vodSearch(id, 'harbour 12', function (r) {
+    assert.deepEqual([r.ok, r.total, r.items[0].n], [true, 12, 'Harbour 12'], 'the name itself first: ' + JSON.stringify(r).slice(0, 200));
+    iptv.vodInfo(id, '229', function (i) {
+      assert.deepEqual(i, { ok: true, info: { plot: 'A harbour.', seconds: 5400, width: 3840, video: 'hevc', audio: 'eac3', channels: 6 } });
+      console.log('  ✓ films are found by name, and described');
+      refuse = true;
+      iptv.setVod({ on: true });
+      when(function () { var p = iptv._state().config.playlists[0]; return p.state.vod && p.state.vod.error; }, function () {
+        assert.strictEqual(iptv.vod(false).state, 'ready', 'the last list stays');
+        assert.ok(!iptv._state().config.playlists[0].loginRefused, 'films refused leave the account\'s channels alone');
+        assert.strictEqual(iptv.setVod({ on: false }).state, 'off');
+        assert.strictEqual(iptv.vodPage(id, '7', 0).ok, false);
+        console.log('  ✓ a refusal of the films keeps the last list, and the channels');
+        clearTimeout(guard);
+        iptv.stop();
+        provider.close();
+        console.log('ALL test-iptv-vod.js assertions passed!\n');
+        process.exit(0);
+      });
+    });
+  });
+}

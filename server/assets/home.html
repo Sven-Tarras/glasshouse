@@ -5234,6 +5234,9 @@ html[lang="vi"] #srcTitle,html[lang="vi"] #plMode,html[lang="vi"] #pvMode,html[l
     }
     location.reload();
   }
+  function launchedForFilms() {
+    try { return (JSON.parse(window.PalmSystem.launchParams || '{}') || {}).glasshouse === 'films'; } catch (e) { return false; }
+  }
   function guideLaunch(atLoad) {
     var p = {};
     try { p = JSON.parse(window.PalmSystem.launchParams || '{}') || {}; } catch (e) {}
@@ -7116,6 +7119,11 @@ html[lang="vi"] #srcTitle,html[lang="vi"] #plMode,html[lang="vi"] #pvMode,html[l
     var detail = (ev && ev.detail) || {};
     if (detail.preload) return;
     wakeFromPreload();
+    // Asked for the films with the app already open on its channels.
+    if (iptvAppMode && launchedForFilms()) {
+      if (iptv.player.open) iptv.closePlayer();
+      return location.replace('/assets/vod.html?t=' + Date.now());
+    }
     // The Glasshouse IPTV app handles its relaunch (appinfo.json), so it
     // comes forward only when it asks: opened again in the moment before it
     // closes itself behind another app, it would otherwise stay hidden.

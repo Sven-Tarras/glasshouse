@@ -204,6 +204,18 @@ Whenever the lineup contains channels, an **IPTV Guide** tile remains accessible
 * **Search:** **Blue** in the guide opens a search of IPTV, typed on the TV's keyboard: the lineup's channels by name, and the guide's programmes by title or description, accents aside (so "malmo" finds Malmö). Programmes on now come first, then the channels, then programmes to come and those gone by that a channel's archive still has. **OK** on a channel or a programme on now plays the channel, on one from the archive plays it from its start, and on one to come sets a reminder. With [Search](home.md#search) switched on, Home's own search panel lists the same hits above LG's films and series. The search runs on the TV and nothing typed leaves it for IPTV.
 * **Remote Guide button mapping:** LG remotes route the physical **Guide** button to LG's broadcast tuner guide by default. On the **IPTV** tab, the **The remote's Guide button** setting can be switched to **Glasshouse IPTV guide**, opening the Glasshouse IPTV guide from anywhere on the TV (apps, HDMI inputs, or Home). If there is no playlist, the button automatically reverts to LG's tuner guide. While Glasshouse Home is switched off (with Glasshouse Bar, Minimal, a custom launcher or LG's Home active), it launches the standalone **Glasshouse IPTV** app (`com.tvweb.iptv`) for the guide alone and closes again once you leave, so it takes no memory the rest of the time. *(Note: on webOS 11 the setting is offered only on a TV whose key handler Glasshouse knows how to change, see the [Remote tab](remote.md). It then restarts the TV's screen once, and again each time the TV starts).*
 
+## Films
+
+An Xtream account's films have a page of their own on the TV. Switch on **The provider’s films** under **Films** on the **IPTV** tab, or choose **Load films** on the page itself. Glasshouse then reads the account's film list once a day. M3U playlists' films, and series, are left out.
+
+* **Opening it:** **Open on TV** on the **IPTV** tab, or a tile of a custom launcher that calls `Glasshouse.iptv.films()`. It opens in the Glasshouse IPTV app, which is installed if it is not on the TV.
+* **Rows:** **Continue watching**, **Recently added** and a row for each of the provider's categories, newest first. **Left** at the start of a row, or **Green**, lists the categories, and **CH+** / **CH−** moves five rows. **Blue** searches all films by name.
+* **Categories:** On the **IPTV** tab, **Categories** chooses which the TV shows. Those named as being for adults are hidden until ticked.
+* **A film:** **OK** shows its description, length, cast and formats, as far as the provider gives them, and **Play**.
+* **Playing:** The TV's own player reads the file, MKV and MP4 among others, and plays the picture and sound formats the TV can. TrueHD is not one of them. **OK** pauses, **Left** and **Right** go back and forward (held, in growing steps), and **Green** lists the sound tracks; the language chosen is taken again in the next film that has it. Subtitles in the file cannot be chosen yet.
+* **Where it was left:** Kept on the TV from the first minute on, for the last 200 films. One watched to its credits leaves **Continue watching** and gets a tick.
+* **Connections:** A film counts as one of the account's connections, so channels Glasshouse relays from the account stop when it starts.
+
 ## Stream handling and reliability
 
 * **Single-stream enforcement:** Many IPTV subscriptions permit only one or two simultaneous streams across an entire household. Glasshouse ensures the active stream is cleanly closed before opening the next. If all account streams are currently occupied by other devices, pressing **OK** retries the connection.

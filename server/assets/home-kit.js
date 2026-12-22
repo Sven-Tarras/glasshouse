@@ -326,7 +326,7 @@
      * favourite, radio, locked, playable }, and an empty list without IPTV.
      * guide(cb) opens the IPTV guide, last(cb) answers the id of the channel
      * played full screen last (or null), and resume(cb) plays it, or opens
-     * the guide where there is none.
+     * the guide where there is none. films(cb) opens the film page.
      */
     iptv: {
       channels: function (cb) {
@@ -351,6 +351,11 @@
       last: function (cb) {
         cb = done(cb);
         request('GET', '/api/iptv/last', null, function (err, r) { cb(err || null, !err && r && r.id ? r.id : null); });
+      },
+      // The films of an Xtream account, on a page of their own.
+      films: function (cb) {
+        cb = done(cb);
+        request('POST', '/api/iptv/vod/open', {}, function (err) { cb(err || null); });
       },
       // Live TV: the channel played last, else the guide.
       resume: function (cb) {

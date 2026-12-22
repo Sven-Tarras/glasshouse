@@ -951,6 +951,13 @@ interleaves channels with programme entries and checks that channels defined
 later are imported and that a later duplicate name invalidates a provisional
 name match.
 
+`test-iptv-vod.js` reads an Xtream account's films with a real worker and curl
+from a local provider: names, years and quality marks told apart, pages of 60
+newest first, categories hidden, search, details, the play link closing the
+account's relayed channels, where a film was left, and a refusal that leaves the last list and
+the channels alone. `visitFilms` in `scripts/check-dashboards.js` drives the
+film page with the remote's keys and a stand-in player.
+
 `test-iptv-reminders.js` checks reminders for IPTV programmes: set
 once, one already started or malformed refused, kept 0600 over a restart,
 said once a minute before the start, and one whose programme ended unseen

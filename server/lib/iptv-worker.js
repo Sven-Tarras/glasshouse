@@ -245,7 +245,7 @@ function download(url, opts, sink, cb) {
 function downloadOnce(url, opts, sink, cb) {
   var bin = clientFor();
   if (!bin) return cb(fail('no-client'));
-  var hdrFile = path.join(job.tmp || '/tmp', 'h-' + process.pid + '-' + Date.now());
+  var hdrFile = path.join(job.tmp || (job.out ? path.dirname(job.out) : '/tmp'), 'h-' + process.pid + '-' + Date.now());
   var maxBytes = opts.maxBytes || CEIL.downloadBytes;
   var ua = job.ua || 'Glasshouse';
   /*
@@ -1928,6 +1928,9 @@ function enigma2EpgJob(cb) {
 
 var JOBS = { playlist: playlistJob, select: selectJob, guide: guideJob, epg: epgByKind, nownext: nownextJob,
   browse: browseJob, search: searchJob, find: findJob };
+var vodJobs = require('./iptv-vod-job')({ job: function () { return job; }, api: xtreamApi, getJson: getJson, download: download,
+  writeLimited: writeLimited, Writer: Writer, eachLine: eachLine, mkdirs: mkdirs, say: say, fail: fail });
+Object.keys(vodJobs).forEach(function (type) { JOBS[type] = vodJobs[type]; });
 
 function epgByKind(cb) {
   if (job.source && job.source.kind === 'enigma2') return enigma2EpgJob(cb);

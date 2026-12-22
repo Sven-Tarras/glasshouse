@@ -573,7 +573,7 @@ async function homeTvLoad() {
   } catch (e) { homeGuideKey = null; }
   // While a playlist is being read, the section follows it.
   clearTimeout(homeTvPoll);
-  if (homeTv && homeTv.playlists.some(p => p.refreshing || p.queued)) {
+  if (homeTv && (homeTv.playlists.some(p => p.refreshing || p.queued) || (homeTv.vod && homeTv.vod.reading))) {
     homeTvPoll = setTimeout(async () => { if (activeTab !== 'iptv') return; await homeTvLoad(); renderHomeTv(); }, 3000);
   }
 }
@@ -1005,7 +1005,7 @@ function renderHomeTv() {
     <button type="button" class="subtab" role="tab" aria-selected="false" data-iptv-view="settings" onclick="setIptvSubView('settings')">${esc(t('home.tv.subSettings', 'Settings'))}</button>
   </div>` : '';
   const watchHtml = iptvWatchSectionHtml();
-  const settingsHtml = `<div data-iptv-sub="settings">${sourcesSec}${openingSec}${playbackSec}${ownSec}</div>`;
+  const settingsHtml = `<div data-iptv-sub="settings">${sourcesSec}${openingSec}${playbackSec}${homeTvFilmsHtml()}${ownSec}</div>`;
 
   box.innerHTML = heroHtml + subnavHtml + watchHtml + settingsHtml;
   syncIptvSubView();
@@ -1025,6 +1025,42 @@ function homeTvTsFirstHtml() {
     <div class="prot-main"><div class="prot-title">${esc(t('home.tv.tsFirstTitle', 'Start Xtream channels as MPEG-TS'))}</div>
       <div class="prot-desc">${esc(t('home.tv.tsFirstDesc', 'Where the provider offers both, every channel starts as MPEG-TS rather than HLS. Yellow still switches a channel, and the TV remembers it.'))}</div></div>
     <div class="prot-status"><button type="button" class="pill pill-toggle ${on ? 'good' : 'idle'}" ${iptvWritable() ? '' : 'disabled'} onclick="homeTvSetTsFirst(${on ? 'false' : 'true'})">${esc(on ? t('common.on', 'On') : t('common.off', 'Off'))}</button></div>
+  </div>`;
+}
+
+// An Xtream account's films (lib/iptv-vod): the switch, and which categories the film page shows.
+let homeTvFilmsOpen = false;
+function homeTvFilmsHtml() {
+  const films = homeTv && homeTv.vod;
+  if (!films || films.state === 'none') return '';
+  const on = !!films.on, usable = iptvWritable();
+  const shown = films.categories.filter(c => !c.hidden).length;
+  const state = !on ? '' : films.state === 'loading' ? t('home.films.webLoading', 'Reading the provider’s films…')
+    : films.state === 'failed' ? t('home.films.failed', 'The provider’s films could not be read ({code}).', { code: films.error })
+    : t('home.films.webReady', '{films} films, {shown} of {all} categories shown', { films: films.total, shown, all: films.categories.length });
+  const manyAccounts = new Set(films.categories.map(c => c.pl)).size > 1;
+  const row = c => {
+    const pl = manyAccounts ? (homeTv.playlists || []).find(p => p.id === c.pl) : null;
+    return `<label class="prot-desc" style="display:flex;gap:10px;align-items:center;margin:0;padding:5px 0"><input type="checkbox" ${c.hidden ? '' : 'checked'} ${usable ? '' : 'disabled'}
+      onchange="homeTvShowFilms('${esc(c.pl)}','${esc(c.id)}',this.checked)"><span>${esc(c.name || t('home.films.other', 'Other films'))} · ${c.count}${pl ? ' · ' + esc(pl.label) : ''}</span></label>`;
+  };
+  const accounts = [...new Set(films.categories.map(c => c.pl))];
+  const all = show => `homeTvShowFilms('${accounts.map(esc).join(' ')}','*',${show})`;
+  const categories = on && films.categories.length ? `<details ${homeTvFilmsOpen ? 'open' : ''} ontoggle="homeTvFilmsOpen=this.open">
+    <summary class="pv-note">${esc(t('home.films.categories', 'Categories'))}</summary>
+    <div class="iptv-sec-acts"><button type="button" class="pill idle" ${usable ? '' : 'disabled'} onclick="${all(true)}">${esc(t('home.films.showAll', 'Show all'))}</button>
+      <button type="button" class="pill idle" ${usable ? '' : 'disabled'} onclick="${all(false)}">${esc(t('home.films.hideAll', 'Hide all'))}</button></div>
+    ${films.categories.map(row).join('')}</details>` : '';
+  return `<div class="tab-grp iptv-sec" id="iptv-films">
+    <div class="pv-sec">${esc(t('home.films.title', 'Films'))}</div>
+    <div class="prot-table"><div class="prot-row">
+      <div class="prot-main"><div class="prot-title">${esc(t('home.films.webTitle', 'The provider’s films'))}</div>
+        <div class="prot-desc">${esc(t('home.films.webDesc', 'Reads the Xtream account’s film list once a day and shows it on a page of its own on the TV. A film counts as one of the account’s connections while it plays.'))}${state ? '<br>' + esc(state) : ''}</div></div>
+      <div class="prot-status">
+        ${on && films.state === 'ready' ? `<button type="button" class="pill idle" ${usable ? '' : 'disabled'} onclick="homeTvOpenFilms()">${esc(t('home.films.openOnTv', 'Open on TV'))}</button>` : ''}
+        <button type="button" class="pill pill-toggle ${on ? 'good' : 'idle'}" ${usable ? '' : 'disabled'} onclick="homeTvSetFilms(${on ? 'false' : 'true'})">${esc(on ? t('common.on', 'On') : t('common.off', 'Off'))}</button></div>
+    </div></div>
+    ${categories}
   </div>`;
 }
 
@@ -1205,6 +1241,25 @@ async function homeTvSetTsFirst(on) {
   try { await homePost('/api/iptv/tsfirst', { on }); } catch (e) { showErr(e.message); }
   await homeTvLoad();
   renderHomeTv();
+}
+
+async function homeTvSetFilms(on) {
+  try { await homePost('/api/iptv/vod', { on }); } catch (e) { showErr(e.message); }
+  await homeTvLoad();
+  renderHomeTv();
+}
+
+// pl: one account, or several with a space between for all their categories ('*').
+async function homeTvShowFilms(pl, id, show) {
+  try {
+    for (const one of pl.split(' ')) await homePost('/api/iptv/vod', { pl: one, id, hidden: !show });
+  } catch (e) { showErr(e.message); }
+  await homeTvLoad();
+  renderHomeTv();
+}
+
+async function homeTvOpenFilms() {
+  try { await homePost('/api/iptv/vod/open', {}); } catch (e) { showErr(e.message); }
 }
 
 async function homeTvSetPlayer(on) {

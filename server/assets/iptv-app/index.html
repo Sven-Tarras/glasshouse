@@ -21,11 +21,14 @@ html,body{height:100%;background:#000;color:#ece7df;overflow:hidden;font-family:
   var BASE = 'http://localhost:' + PORT;
   var tries = 0;
   var done = false;
+  // Opened for the films (/api/iptv/vod/open), which have a page of their own.
+  var films = false;
 
   function launchQuery() {
     var p = {};
     try { p = JSON.parse((window.PalmSystem && window.PalmSystem.launchParams) || '{}') || {}; } catch (e) {}
     // The Guide key asks for the guide, whatever the app opens on otherwise.
+    films = p.glasshouse === 'films';
     var out = p.glasshouse === 'guide' ? '&guide=1' : '';
     if (p.glasshouse === 'play' && /^[0-9A-Za-z_-]{1,40}$/.test(String(p.pl || '')) && /^[a-z][0-9a-z]{1,24}$/.test(String(p.key || ''))) {
       out += '&pl=' + encodeURIComponent(String(p.pl)) + '&key=' + encodeURIComponent(String(p.key));
@@ -36,7 +39,8 @@ html,body{height:100%;background:#000;color:#ece7df;overflow:hidden;font-family:
   function openView() {
     if (done) return;
     done = true;
-    location.replace(BASE + '/assets/home.html?mode=iptv&t=' + Date.now() + launchQuery());
+    var query = launchQuery();
+    location.replace(BASE + (films ? '/assets/vod.html?t=' + Date.now() : '/assets/home.html?mode=iptv&t=' + Date.now() + query));
   }
 
   function probe() {

@@ -568,6 +568,21 @@ function handleIptvRoute(req, res, u, pathname) {
     }
     if (pathname === '/api/iptv/lineup') return reply(iptvModule.lineup());
     if (pathname === '/api/iptv/last') return reply({ ok: true, id: iptvModule.lastChannel() });
+    if (pathname === '/api/iptv/vod') return reply(iptvModule.vod(fromTV(req) && qs.tiles === '1'));
+    if (pathname.indexOf('/api/iptv/vod/') === 0) {
+      // The film page's: posters name the provider's servers, and a play link carries the login.
+      if (!fromTV(req)) return send(res, 403, JSON.stringify({ ok: false, error: 'forbidden' }));
+      var vodPl = String(qs.pl || '');
+      if (pathname === '/api/iptv/vod/page') return reply(iptvModule.vodPage(vodPl, String(qs.cat || ''), +qs.page || 0));
+      if (pathname === '/api/iptv/vod/search') return iptvModule.vodSearch(vodPl, String(qs.q || ''), reply);
+      if (pathname === '/api/iptv/vod/info') return iptvModule.vodInfo(vodPl, String(qs.id || ''), reply);
+      if (pathname === '/api/iptv/vod/play') {
+        var filmLink = iptvModule.vodPlay(vodPl, String(qs.id || ''), String(qs.ext || ''));
+        if (!filmLink) return send(res, 404, JSON.stringify({ ok: false, error: 'no-stream' }));
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        return res.end(JSON.stringify({ ok: true, url: filmLink.url, pos: filmLink.pos }));
+      }
+    }
     if (pathname === '/api/iptv/health') return reply({ ok: true, health: iptvModule.healthStatus() });
     // Home's search: channels and programmes from the guide, never a link.
     if (pathname === '/api/iptv/find') return iptvModule.find(String(qs.q || ''), reply);
@@ -682,6 +697,12 @@ function handleIptvRoute(req, res, u, pathname) {
       if (pathname === '/api/iptv/tvplayer') return reply(iptvModule.setTvPlayer(body));
       if (pathname === '/api/iptv/tsfirst') return reply(iptvModule.setTsFirst(body));
       if (pathname === '/api/iptv/events') return reply(iptvModule.setEvents(body));
+      if (pathname === '/api/iptv/vod') return reply(iptvModule.setVod(body));
+      if (pathname === '/api/iptv/vod/progress') return reply(iptvModule.setVodProgress(body));
+      if (pathname === '/api/iptv/vod/open') {
+        if (!homeModule || !homeModule.openFilms) return reply({ ok: false, error: msg('srv.home.notInUse', 'Glasshouse Home is not in use') });
+        return homeModule.openFilms(reply);
+      }
       if (pathname === '/api/iptv/check') return iptvModule.checkStream(String(body && body.pl || ''), String(body && body.key || ''), reply);
       if (pathname === '/api/iptv/health') return iptvModule.checkLineup(reply);
       if (pathname === '/api/iptv/open') {

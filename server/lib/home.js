@@ -3335,6 +3335,15 @@ function openInternetTv(cb, opts) {
   });
 }
 
+// Opens the film page (assets/vod.html), which the Glasshouse IPTV app shows whichever Home is in use.
+function openFilms(cb) {
+  if (!tvAwake()) return cb({ ok: false, error: msg('srv.iptv.tvStandby', 'The TV is in standby') });
+  ensureIptvApp(function (ok) {
+    if (!ok) return cb({ ok: false, error: msg('srv.iptv.appInstallFailed', 'Glasshouse IPTV could not be put on the TV. Try again in a moment.') });
+    launch(IPTV_APP, { glasshouse: 'films' }, cb);
+  });
+}
+
 /*
  * Opens a tile: { kind: 'app'|'dev'|'ch'|'lg', id }. Only what the catalogue
  * lists can be opened, so this is not a way to launch anything at all. A
@@ -6383,6 +6392,7 @@ module.exports = {
   homeViewInUse: homeViewInUse,
   ensureGuideApp: ensureGuideApp,
   ensureIptvApp: ensureIptvApp,
+  openFilms: openFilms,
   iptvAppStatus: iptvAppStatus,
   iptvAppAction: iptvAppAction,
   HOME_APP: HOME_APP,

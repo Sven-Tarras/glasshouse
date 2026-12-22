@@ -43,7 +43,7 @@ import html, html.parser, json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ASSETS = ROOT / 'server' / 'assets'
-PAGES = ['ui.html', 'dashboard.html', 'setup.html', 'setup-phone.html', 'home.html', 'home-minimal.html', 'habar.html']
+PAGES = ['ui.html', 'dashboard.html', 'setup.html', 'setup-phone.html', 'home.html', 'vod.html', 'home-minimal.html', 'habar.html']
 I18N_JS = ASSETS / 'i18n.js'
 LANG_DIR = ASSETS / 'i18n'
 
@@ -57,13 +57,14 @@ CONVERTED = {
     'setup.html': ['<body>'],
     'setup-phone.html': ['<body>'],
     'home.html': ['<body>'],
+    'vod.html': ['<body>'],
     'home-minimal.html': ['<body>'],
     'habar.html': ['<body>'],
 }
 
 # Scripts a page adds itself once it needs them, or shares with another page,
 # which call its t() too.
-LOADED = {'dashboard.html': ['dashboard-iptv.js', 'iptv-finder.js'], 'home.html': ['home-iptv-ui.js', 'iptv-finder.js', 'ha-card.js'], 'habar.html': ['ha-card.js']}
+LOADED = {'vod.html': ['vod.js'], 'dashboard.html': ['dashboard-iptv.js', 'iptv-finder.js'], 'home.html': ['home-iptv-ui.js', 'iptv-finder.js', 'ha-card.js'], 'habar.html': ['ha-card.js']}
 
 KEY_RE = re.compile(r'^[a-z][a-zA-Z0-9]*(\.[a-zA-Z0-9]+)*$')
 TEXT_ATTRS = ('title', 'aria-label', 'placeholder')

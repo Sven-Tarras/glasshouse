@@ -270,6 +270,9 @@ behind them may change.
 `Glasshouse.iptv.guide(cb)`
 :   Opens the IPTV guide in the Glasshouse IPTV app.
 
+`Glasshouse.iptv.films(cb)`
+:   Opens the page of an Xtream account's films in the Glasshouse IPTV app.
+
 `Glasshouse.iptv.last(cb)`, `.resume(cb)`
 :   `last` answers the id of the channel played full screen last, as
     `iptv.channels()` gives it, or `null` where there is none or it has left

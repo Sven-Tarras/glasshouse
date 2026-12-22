@@ -5501,6 +5501,83 @@ async function visitTvNonOled(browser, base, problems) {
  * next, Back to Home, the guide, and the add panel while arranging. Desktop
  * Chrome cannot play the webOS streams, so the media element is stubbed.
  */
+/*
+ * The film page: rows read as the focus reaches them, the categories, a film
+ * and its player (a stand-in <video>), where it was left, and the search.
+ */
+async function visitFilms(browser, base, problems) {
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const fail = m => problems.push('Films: ' + m);
+  page.on('pageerror', e => fail(e.message));
+  await page.addInitScript(() => {
+    const proto = HTMLMediaElement.prototype;
+    proto.load = function () {};
+    proto.pause = function () { this.stopped = true; };
+    proto.play = function () { this.stopped = false; setTimeout(() => { if (this.onplaying) this.onplaying(); }, 0); return Promise.resolve(); };
+    Object.defineProperty(proto, 'paused', { get: function () { return !!this.stopped; } });
+    Object.defineProperty(proto, 'duration', { get: function () { return 6000; } });
+    Object.defineProperty(proto, 'currentTime', { get: function () { return this.at || 0; }, set: function (v) { this.at = v; } });
+    // Chrome fails the made-up address.
+    Object.defineProperty(proto, 'onerror', { set: function () {}, get: function () { return null; } });
+  });
+  const asked = [], saved = [];
+  const film = (cat, i) => ({ id: String(cat * 1000 + i), n: 'Film ' + cat + '-' + i, c: String(cat), x: 'mkv', y: 2001, pl: 'p1' });
+  await page.route('**/api/home/beat', r => r.fulfill({ json: { ok: true, front: true } }));
+  await page.route('**/api/iptv/lease', r => r.fulfill({ json: { ok: true } }));
+  let late = 0;
+  await page.route('**/api/iptv/vod?tiles=1', r => setTimeout(() => r.fulfill({ json: { ok: true, on: true, state: 'ready', total: 480, playlists: ['p1'], continuing: [],
+    categories: [1, 2, 3, 4, 5, 6].map(i => ({ pl: 'p1', id: String(i), name: 'Category ' + i, count: 80 })) } }), late));
+  await page.route('**/api/iptv/vod/**', r => {
+    const u = new URL(r.request().url()), q = u.searchParams, what = u.pathname.split('/').pop();
+    if (what === 'progress') { saved.push(r.request().postDataJSON()); return r.fulfill({ json: { ok: true, kept: true } }); }
+    if (what === 'page') {
+      asked.push(q.get('cat') + '/' + q.get('page'));
+      const cat = q.get('cat') === 'new' ? 9 : +q.get('cat'), from = +q.get('page') * 60;
+      return r.fulfill({ json: { ok: true, items: Array.from({ length: Math.max(0, Math.min(60, 80 - from)) }, (x, i) => film(cat, from + i)) } });
+    }
+    if (what === 'info') return r.fulfill({ json: { ok: true, info: { plot: 'A harbour.', seconds: 6000, audio: 'eac3', channels: 6, width: 3840 } } });
+    if (what === 'play') return r.fulfill({ json: { ok: true, url: 'http://films.test/' + q.get('id') + '.' + q.get('ext'), pos: 0 } });
+    return r.fulfill({ json: { ok: true, total: 1, items: [film(4, 7)] } });
+  });
+  const key = async (code, times = 1) => {
+    for (let i = 0; i < times; i++) await page.evaluate(code => (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { keyCode: code, bubbles: true, cancelable: true })), code);
+  };
+  const title = () => page.locator('#title').textContent();
+  const reads = async (want, what) => { if (!await waitUntil(page, async () => await title() === want)) fail(what + ': ' + await title()); };
+  try {
+    await page.goto(base + '/assets/vod.html');
+    await reads('Film 9-0', 'the newest films did not come first');
+    if (asked.some(a => a[0] === '5')) fail('a category far below was read at once');
+    await key(40); await reads('Film 1-0', 'Down did not reach the first category');
+    await key(39, 50); await reads('Film 1-50', 'Right');
+    if (!await waitUntil(page, () => asked.includes('1/1'))) fail('the next page was not read near the end of the row');
+    if (await page.locator('.film').count() > 60) fail('films far from the focus are drawn');
+    await key(404); await key(40, 2); await key(13);
+    await reads('Film 3-0', 'the category picked');
+    await key(13);
+    await page.waitForSelector('#dPlot:has-text("A harbour.")', { timeout: 4000 });
+    if (!/100 min.*4K.*Dolby Digital Plus 5\.1/.test(await page.locator('#dFacts').textContent())) fail('the film\'s facts: ' + await page.locator('#dFacts').textContent());
+    await key(13);
+    await waitUntil(page, () => page.evaluate(() => !!(window.TVWebFilms.state().play || {}).started));
+    if (await page.evaluate(() => document.getElementById('video').getAttribute('src')) !== 'http://films.test/3000.mkv') fail('the film was not given to the player');
+    await key(39, 30);
+    if (!await waitUntil(page, () => page.evaluate(() => document.getElementById('video').at > 300))) fail('Right held did not seek');
+    await key(461);
+    if (!await waitUntil(page, () => saved.some(b => b.film.id === '3000' && b.pos > 300))) fail('where the film was left was not saved');
+    if (!/Continue from/.test(await page.locator('#dButtons .on').textContent())) fail('the film does not offer to go on');
+    if (await page.evaluate(() => document.getElementById('video').hasAttribute('src'))) fail('the player kept the provider\'s connection');
+    // The rows are read again after a film; answered once the search is open, that must not close it.
+    late = 400;
+    await key(461); await reads('Film 3-0', 'Back to the films');
+    await key(406);
+    await page.fill('#query', 'film');
+    await reads('Film 4-7', 'the search');
+    if (!await page.locator('#query').isVisible()) fail('the rows read again closed the search');
+    await key(13); await key(461); await reads('Film 3-0', 'Back from the search');
+  } catch (e) { fail(e.message.split('\n')[0]); }
+  await page.close();
+}
+
 async function visitHomeInternetTv(browser, base, problems) {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   const fail = m => problems.push('Home IPTV: ' + m);
@@ -7811,7 +7888,7 @@ function groups(web, tv) {
     { job: 'home', tabs: [], visits: [visitHomeArrangement, visitHomeVisibility, visitHomeColours, visitHomeInputsEditor, visitHomeEditor,
       visitHomeRecentsHidden, visitHomeSaverWake, visitHomeUploads, visitHomeShuffle, visitHomeLauncher, visitHomeReadiness, visitAudioOverride, visitAudioPollStill, visitHomeRecents, visitHomeBackLeaves, visitHomeGuide,
       visitHomeFadeAndInputs, visitHomeReturnOnce, visitHomeLoadedAhead] },
-    { job: 'home', tabs: [], visits: [visitHomeInternetTv, visitIptvChannels, visitIptvFirstRun, visitIptvOpenLast] },
+    { job: 'home', tabs: [], visits: [visitHomeInternetTv, visitIptvChannels, visitIptvFirstRun, visitIptvOpenLast, visitFilms] },
     /*
      * Scrolling and motion read the row's place frame by frame, and missed
      * frames with the other groups sharing CI's four cores: 3 of 15 runs
