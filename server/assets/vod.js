@@ -136,7 +136,7 @@
       rows.push({ title: t('home.films.favourites', 'Favourites'), cat: 'favourites', items: overview.favourites, more: false, col: 0 });
     }
     // The series the provider did not have before; those with new episodes are under "Recently added".
-    if (SERIES) (overview.playlists || []).forEach(function (pl) {
+    (overview.first || []).forEach(function (pl) {
       rows.push(keep && old[pl + '/first'] || { title: t('home.series.first', 'New series'), pl: pl, cat: 'first', items: [], pages: 0, more: true, loading: false, col: 0 });
     });
     (overview.playlists || []).forEach(function (pl) {

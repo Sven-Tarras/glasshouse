@@ -5590,7 +5590,7 @@ async function visitSeries(browser, base, problems) {
   const season = (s, n) => ({ s, episodes: Array.from({ length: n }, (x, i) => ({ id: String(s * 100 + i + 1), e: i + 1, x: 'mkv', n: 'Part ' + s + '-' + (i + 1), secs: 2400 })) });
   await page.route('**/api/home/beat', r => r.fulfill({ json: { ok: true, front: true } }));
   await page.route('**/api/iptv/lease', r => r.fulfill({ json: { ok: true } }));
-  await page.route('**/api/iptv/vod?*', r => r.fulfill({ json: { ok: true, on: true, state: 'ready', total: 5, playlists: ['p1'], categories: [],
+  await page.route('**/api/iptv/vod?*', r => r.fulfill({ json: { ok: true, on: true, state: 'ready', total: 5, playlists: ['p1'], first: ['p1'], categories: [],
     favourites: starred.map(f => ({ ...tile(+f.id), fav: true })),
     continuing: new URL(r.request().url()).searchParams.get('kind') === 'series' ? [{ ...tile(3), ep: { id: '102', s: 1, e: 2 }, pos: 600, dur: 2400 }] : [] } }));
   await page.route('**/api/iptv/vod/**', r => {

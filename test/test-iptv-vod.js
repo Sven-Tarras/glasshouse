@@ -200,6 +200,7 @@ function series(id) {
 function favourites(id) {
   function ids(cat) { return iptv.vodPage('series', id, cat, 0).items.map(function (f) { return f.id; }); }
   assert.deepEqual(ids('first'), ['41', '40'], 'the highest ids until more are seen');
+  assert.deepEqual(iptv.vod('series', true).first, [id]);
   assert.deepEqual(iptv.vodPage('series', id, '7', 0, true).items[1], { pl: id, id: '40', n: 'Tides', c: '7', y: 2010 }, 'no poster for the dashboard');
   iptv.setVodFavourite({ kind: 'series', pl: id, id: '40', on: true }, function (r) {
     assert.deepEqual(r, { ok: true, on: true });
@@ -207,6 +208,7 @@ function favourites(id) {
     assert.strictEqual(iptv.vod('series', false).favourites[0].p, undefined);
     assert.ok(iptv.setVod({ kind: 'series', pl: id, id: '7', hidden: true }).ok);
     assert.deepEqual(ids('new'), ['40'], 'a favourite stays among the new ones with its category hidden');
+    assert.deepEqual(iptv.vod('series', true).first, [], 'no empty row of new series');
     assert.ok(iptv.setVod({ kind: 'series', pl: id, id: '7', hidden: false }).ok);
     // The provider adds a series with a low id among many it had, and a favourite gets an episode.
     var now = Math.floor(Date.now() / 1000);
