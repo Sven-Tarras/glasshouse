@@ -151,7 +151,7 @@ function read(id) {
   assert.strictEqual(iptv.setVodProgress({ pl: '../x', film: film, pos: 600 }).ok, false);
   console.log('  ✓ where a film was left is kept until it is finished');
 
-  iptv.vodSearch('vod', id, 'harbour 12', false, function (r) {
+  iptv.vodSearch('vod', id, 'harbour 12', false, '', function (r) {
     assert.deepEqual([r.ok, r.total, r.items[0].n], [true, 12, 'Harbour 12'], 'the name itself first: ' + JSON.stringify(r).slice(0, 200));
     iptv.vodInfo(id, '229', function (i) {
       assert.deepEqual(i, { ok: true, info: { plot: 'A harbour.', seconds: 5400, width: 3840, video: 'hevc', audio: 'eac3', channels: 6 } });
@@ -203,7 +203,14 @@ function favourites(id) {
   assert.deepEqual(iptv.vod('series', true).first, [id]);
   assert.strictEqual(iptv.vod('series', true).episodes, undefined, 'without favourites, every series is news');
   assert.deepEqual(iptv.vodPage('series', id, '7', 0, true).items[1], { pl: id, id: '40', n: 'Tides', c: '7', y: 2010 }, 'no poster for the dashboard');
-  iptv.setVodFavourite({ kind: 'series', pl: id, id: '40', on: true }, function (r) {
+  iptv.vodSearch('series', id, 'tides', true, '7', function (all) {
+    assert.strictEqual(all.total, 2);
+    iptv.vodSearch('series', id, 'tides', true, '8', function (none) {
+      assert.deepEqual([none.ok, none.total], [true, 0], 'a search within a category stays in it');
+      starred();
+    });
+  });
+  function starred() { iptv.setVodFavourite({ kind: 'series', pl: id, id: '40', on: true }, function (r) {
     assert.deepEqual(r, { ok: true, on: true });
     assert.deepEqual(iptv.vod('series', true).episodes, [], 'a favourite without a new episode is no news');
     assert.strictEqual(iptv.vod('series', true).favourites[0].p, 'http://img.test/s.jpg');
@@ -234,6 +241,7 @@ function favourites(id) {
       });
     });
   });
+  }
   function read2(cb) {
     var at = iptv._state().current[id].series;
     iptv.setVod({ kind: 'series', on: true });

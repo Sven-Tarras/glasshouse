@@ -252,7 +252,7 @@ module.exports = function (tools) {
     var ok = words.length && tools.eachLine(path.join(job.snap, 'all.jsonl'), function (l) {
       var film;
       try { film = JSON.parse(l); } catch (e) { return; }
-      if (hidden[film.c]) return;
+      if (hidden[film.c] || (job.cat && film.c !== job.cat)) return;
       var name = parse.fold(film.n);
       if (words.some(function (w) { return name.indexOf(w) === -1; })) return;
       total++;

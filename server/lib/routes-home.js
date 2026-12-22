@@ -573,7 +573,7 @@ function handleIptvRoute(req, res, u, pathname) {
       // The dashboard gets names alone: posters name the provider's servers, and a play link carries the login.
       var vodPl = String(qs.pl || ''), vodKind = qs.kind === 'series' ? 'series' : 'vod', vodRows = !fromTV(req) || qs.rows === '1';
       if (pathname === '/api/iptv/vod/page') return reply(iptvModule.vodPage(vodKind, vodPl, String(qs.cat || ''), +qs.page || 0, vodRows));
-      if (pathname === '/api/iptv/vod/search') return iptvModule.vodSearch(vodKind, vodPl, String(qs.q || ''), vodRows, reply);
+      if (pathname === '/api/iptv/vod/search') return iptvModule.vodSearch(vodKind, vodPl, String(qs.q || ''), vodRows, String(qs.cat || ''), reply);
       if (!fromTV(req)) return send(res, 403, JSON.stringify({ ok: false, error: 'forbidden' }));
       if (pathname === '/api/iptv/vod/info') return iptvModule.vodInfo(vodPl, String(qs.id || ''), reply);
       if (pathname === '/api/iptv/vod/episodes') return iptvModule.seriesInfo(vodPl, String(qs.id || ''), reply);

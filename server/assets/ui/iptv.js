@@ -1075,12 +1075,12 @@ function homeTvVodHtml(kind, films) {
 
 /*
  * The films or series themselves, to put with the favourites: a category page
- * by page, a search over all of them, or the favourites while neither is
- * asked for. What is typed and listed outlasts the tab being drawn again.
+ * by page, a search within it or over all of them, or the favourites while
+ * neither is asked for. What is typed and listed outlasts the tab being drawn again.
  */
 const homeTvPick = {
-  vod: { open: false, q: '', cat: '', items: [], page: 0, more: false, busy: false, gen: 0 },
-  series: { open: false, q: '', cat: '', items: [], page: 0, more: false, busy: false, gen: 0 }
+  vod: { open: false, q: '', cat: '', items: [], page: 0, more: false, total: 0, busy: false, gen: 0 },
+  series: { open: false, q: '', cat: '', items: [], page: 0, more: false, total: 0, busy: false, gen: 0 }
 };
 let homeTvPickTimer = null;
 function homeTvPickText(kind, what) {
@@ -1100,7 +1100,7 @@ function homeTvVodPickHtml(kind, films, accounts) {
     <div class="iptv-sec-acts" style="margin:8px 0">
       <div class="iptv-search-wrap" style="flex:1;min-width:180px"><input type="text" id="iptv-pick-q-${kind}" value="${esc(pick.q)}" placeholder="${esc(homeTvPickText(kind, 'search'))}" aria-label="${esc(homeTvPickText(kind, 'search'))}" autocomplete="off" spellcheck="false" oninput="homeTvPickSearch('${kind}', this.value)"></div>
       <select id="iptv-pick-cat-${kind}" class="pill-sel" aria-label="${esc(t('home.films.categories', 'Categories'))}" onchange="homeTvPickCategory('${kind}', this.value)">
-        <option value="">${esc(t('home.films.favourites', 'Favourites'))}</option>
+        <option value="">${esc(t('home.films.allCategories', 'All categories'))}</option>
         ${films.categories.map(c => `<option value="${esc(c.pl + '/' + c.id)}" ${pick.cat === c.pl + '/' + c.id ? 'selected' : ''}>${esc(label(c))}</option>`).join('')}
       </select></div>
     <div id="iptv-pick-list-${kind}">${homeTvPickListHtml(kind)}</div></details>`;
@@ -1108,7 +1108,7 @@ function homeTvVodPickHtml(kind, films, accounts) {
 function homeTvPickListHtml(kind) {
   const pick = homeTvPick[kind], films = homeTv[kind], usable = iptvWritable();
   const starred = new Set((films.favourites || []).map(f => f.pl + '/' + f.id));
-  const own = !pick.cat && pick.q.trim().length < 2;
+  const searching = pick.q.trim().length >= 2, own = !pick.cat && !searching;
   const items = own ? films.favourites || [] : pick.items;
   const names = new Map(films.categories.map(c => [c.pl + '/' + c.id, c.name]));
   if (!items.length) {
@@ -1121,44 +1121,41 @@ function homeTvPickListHtml(kind) {
     return `<div class="prot-desc" style="display:flex;gap:12px;align-items:center;margin:0;padding:3px 0"><button type="button" class="pill ${on ? 'good' : 'idle'}" style="min-width:44px" aria-pressed="${on}" aria-label="${esc(name)}" title="${esc(name)}" ${usable ? '' : 'disabled'}
       onclick="homeTvStar('${kind}','${esc(f.pl)}','${esc(f.id)}',${!on})">${on ? '★' : '☆'}</button><span>${esc(f.n)}${about ? ' <small>· ' + esc(about) + '</small>' : ''}</span></div>`;
   };
-  return `<div style="max-height:460px;overflow-y:auto">${items.map(row).join('')}</div>
+  const heading = own ? t('home.films.favourites', 'Favourites') : searching && pick.total > items.length ? t('home.films.firstOf', 'The first {n} of {total}', { n: items.length, total: pick.total }) : '';
+  return `${heading ? `<div class="prot-title" style="margin:6px 0">${esc(heading)}</div>` : ''}<div data-list style="max-height:460px;overflow-y:auto">${items.map(row).join('')}</div>
     ${!own && pick.more ? `<button type="button" class="pill idle" ${pick.busy ? 'disabled' : ''} onclick="homeTvPickMore('${kind}')">${esc(t('home.films.more', 'Show more'))}</button>` : ''}`;
 }
 // Only the list is drawn again, so that the search keeps its focus and the list its place.
 function homeTvPickDraw(kind) {
   const box = document.getElementById('iptv-pick-list-' + kind);
   if (!box) return;
-  const at = box.firstElementChild ? box.firstElementChild.scrollTop : 0;
+  const list = () => box.querySelector('[data-list]');
+  const at = list() ? list().scrollTop : 0;
   box.innerHTML = homeTvPickListHtml(kind);
-  if (box.firstElementChild) box.firstElementChild.scrollTop = at;
+  if (list()) list().scrollTop = at;
 }
 function homeTvPickSearch(kind, q) {
-  const pick = homeTvPick[kind];
-  pick.q = q;
-  pick.cat = '';
-  const sel = document.getElementById('iptv-pick-cat-' + kind);
-  if (sel) sel.value = '';
+  homeTvPick[kind].q = q;
   clearTimeout(homeTvPickTimer);
   homeTvPickTimer = setTimeout(() => homeTvPickLoad(kind), 350);
 }
 function homeTvPickCategory(kind, cat) {
-  const pick = homeTvPick[kind], input = document.getElementById('iptv-pick-q-' + kind);
-  pick.cat = cat;
-  pick.q = '';
-  if (input) input.value = '';
+  homeTvPick[kind].cat = cat;
   return homeTvPickLoad(kind);
 }
 async function homeTvPickLoad(kind) {
   const pick = homeTvPick[kind], gen = ++pick.gen, q = pick.q.trim();
-  Object.assign(pick, { items: [], page: 0, more: false, busy: !!pick.cat || q.length >= 2 });
+  const searching = q.length >= 2;
+  Object.assign(pick, { items: [], page: 0, more: false, total: 0, busy: !!pick.cat || searching });
   homeTvPickDraw(kind);
-  if (pick.cat) { pick.more = true; pick.busy = false; return homeTvPickMore(kind); }
+  if (pick.cat && !searching) { pick.more = true; pick.busy = false; return homeTvPickMore(kind); }
   if (!pick.busy) return;
   let items = [];
-  for (const pl of new Set(homeTv[kind].categories.map(c => c.pl))) {
+  const [only, cat] = pick.cat.split('/');
+  for (const pl of only ? [only] : new Set(homeTv[kind].categories.map(c => c.pl))) {
     try {
-      const r = await homeGet('/api/iptv/vod/search?rows=1&kind=' + kind + '&pl=' + encodeURIComponent(pl) + '&q=' + encodeURIComponent(q));
-      if (r && r.items) items = items.concat(r.items);
+      const r = await homeGet('/api/iptv/vod/search?rows=1&kind=' + kind + '&pl=' + encodeURIComponent(pl) + '&q=' + encodeURIComponent(q) + (cat ? '&cat=' + encodeURIComponent(cat) : ''));
+      if (r && r.items) { items = items.concat(r.items); pick.total += r.total || 0; }
     } catch (e) { if (gen === pick.gen) showErr(e.message); }
     if (gen !== pick.gen) return;
   }

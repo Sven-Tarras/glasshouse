@@ -1022,6 +1022,7 @@ function interactive(type, id, opts, cb) {
   if (type === 'vodsearch') {
     job.q = opts.q;
     job.hidden = opts.hidden;
+    job.cat = opts.cat;
   }
   if (type === 'vodtile') job.id = opts.id;
   if (type === 'vodinfo' || type === 'seriesinfo') {
@@ -3457,12 +3458,12 @@ function vodPage(kind, id, cat, n, rows) {
   return r;
 }
 
-// rows: for the dashboard, over every category, hidden ones too.
-function vodSearch(kind, id, q, rows, cb) {
+// rows: for the dashboard, over every category, hidden ones too; cat: over that one alone.
+function vodSearch(kind, id, q, rows, cat, cb) {
   if (!vodDir(kind, id)) return cb({ ok: false, error: 'no-films' });
   q = str(q, 80);
   if (!q) return cb({ ok: true, total: 0, items: [] });
-  interactive('vodsearch', id, { kind: kind, q: q, hidden: rows ? [] : vod.hiddenIds(cache[kind][id], vodChoices(kind, id)) }, function (err, doc) {
+  interactive('vodsearch', id, { kind: kind, q: q, cat: cat, hidden: rows ? [] : vod.hiddenIds(cache[kind][id], vodChoices(kind, id)) }, function (err, doc) {
     if (err) return cb({ ok: false, error: err.code });
     var items = vod.withPlaylist(kind, doc.items, id);
     cb({ ok: true, total: doc.total, items: rows ? items.map(vodRow) : items });
