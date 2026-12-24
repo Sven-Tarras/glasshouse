@@ -104,7 +104,8 @@ def main():
     branch = 'tv-' + re.sub(r'\.0$', '', tag[1:]) + '-tonspur'
     if keep and git('branch', '--list', branch):
         sys.exit('The branch ' + branch + ' is there already.')
-    tree = tempfile.mkdtemp(prefix='fork-update-')
+    # Beside the checkout: some tests fail in a copy under /tmp.
+    tree = tempfile.mkdtemp(prefix='.fork-update-', dir=ROOT.parent)
     git('worktree', 'add', '-q', '--detach', tree, head)
     done = False
     try:
