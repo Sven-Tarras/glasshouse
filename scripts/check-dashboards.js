@@ -3149,6 +3149,11 @@ async function visitPointerOff(browser, base, problems) {
       window.cursors = [];
       window.PalmSystem = { launchParams: '{}', setCursor: c => window.cursors.push(c) };
     });
+    // The server says it to both: the heartbeats below are stand-ins.
+    for (const body of [{ focused: true }, { iptvApp: true, iptv: false }]) {
+      const beat = await (await fetch(base + '/api/home/beat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+      if (typeof beat.pointerOff !== 'boolean') fail('the server leaves it out of the heartbeat of ' + JSON.stringify(body));
+    }
     await page.route('**/api/home/beat', r => r.fulfill({ json: { ok: true, front: true, pointerOff } }));
     await page.route('**/home/wheel', r => r.abort());
     await page.route('**/launcher-test/', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><head><script src="/assets/home-kit.js"></script></head>' +

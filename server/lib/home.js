@@ -4962,6 +4962,8 @@ function beat(body) {
     if (iptvModule && typeof body.iptv === 'boolean') iptvModule.front(body.iptv && iptvInFront);
     return { ok: true, enabled: true, standalone: true, front: iptvInFront,
              covered: iptvSaver || (!!foreground && foreground !== IPTV_APP),
+             // For the films and series (vod.js); the channels read the layout.
+             pointerOff: config.showPointer === false,
              saver: iptvSaver, build: pageBuild(), layoutVersion: layoutVersion(),
              sleeps: sleeps, screenOff: !powerActive };
   }

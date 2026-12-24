@@ -5194,7 +5194,8 @@ step('the pointer is on until switched off, takes only true or false, and is sav
       var saved = home.normalise(JSON.parse(fs.readFileSync(path.join(dir, 'home.json'), 'utf8')));
       assert.strictEqual(saved.wheelDirection, 'vertical');
       assert.strictEqual(saved.showPointer, false, 'saved off');
-      assert.strictEqual(home.beat().pointerOff, true, 'a launcher and the films hear it with their heartbeat');
+      assert.strictEqual(home.beat().pointerOff, true, 'a launcher hears it with its heartbeat');
+      assert.strictEqual(home.beat({ iptvApp: true, iptv: false }).pointerOff, true, 'and so do the films and series, in the IPTV app');
       home.setLayout({ showPointer: true }, function (r3) {
         assert.strictEqual(r3.layout.showPointer, true);
         done();
