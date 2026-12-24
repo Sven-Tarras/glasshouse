@@ -501,6 +501,8 @@ function renderHome() {
   renderLauncherAccent(launcher);
   renderLauncherSettings(launcher);
   q('home-wheel-row').hidden = !st.supported.ok || !st.enabled || launcher?.kind === 'web';
+  // Glasshouse Home and an uploaded launcher both follow it (assets/pointer-off.js); a web page cannot.
+  q('home-pointer-row').hidden = q('home-wheel-row').hidden;
   q('home-wheel-home').hidden = !!launcher;
   q('home-wheel-minimal').hidden = launcher?.id !== 'minimal';
   q('home-wheel-custom').hidden = !launcher || launcher.id === 'minimal';
