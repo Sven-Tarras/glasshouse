@@ -675,6 +675,20 @@ NO_MKDOCS_2_WARNING=1 mkdocs build
 
 Use `NO_MKDOCS_2_WARNING=1 mkdocs serve` to preview the site locally at `http://127.0.0.1:8000/glasshouse/` with live reloading.
 
+## Updating this fork
+
+`scripts/fork-update.py` merges the newest GlassHouse release into the commit
+checked out, in a worktree of its own, prints the files left in conflict and
+undoes it. With `--keep` it stays on a new branch, `tv-<version>-tonspur`, and
+`scripts/check-all.sh --quick` runs once nothing is left. Conflicts solved in
+the fork's last merges are solved the same way, and additions of both sides to
+a translation file, `deploy.sh`'s list or a doc are both kept.
+
+To keep that list short, the fork's code stands in files of its own
+(`home-iptv-extras.js`, `lib/iptv-films.js`, `lib/iptv-vod.js`, `vod.js`,
+`pointer-off.js`), called from GlassHouse's in a line or two, and its entries
+in a list GlassHouse also adds to are on a line of their own.
+
 ## Measuring Glasshouse Home on a TV
 
 The [Home performance baseline](performance.md) gives launch times, idle CPU

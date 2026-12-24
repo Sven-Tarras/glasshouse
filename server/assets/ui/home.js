@@ -502,7 +502,10 @@ function renderHome() {
   renderLauncherSettings(launcher);
   q('home-wheel-row').hidden = !st.supported.ok || !st.enabled || launcher?.kind === 'web';
   // Glasshouse Home and an uploaded launcher both follow it (assets/pointer-off.js); a web page cannot.
-  q('home-pointer-row').hidden = q('home-wheel-row').hidden;
+  // Without the classes, which hide a row where another Home is in use.
+  const pointerRow = q('home-show-pointer').closest('.prot-row');
+  pointerRow.classList.remove('home-gh-row', 'home-show-row');
+  pointerRow.hidden = q('home-wheel-row').hidden;
   q('home-wheel-home').hidden = !!launcher;
   q('home-wheel-minimal').hidden = launcher?.id !== 'minimal';
   q('home-wheel-custom').hidden = !launcher || launcher.id === 'minimal';
