@@ -1267,6 +1267,30 @@ function utcDay(ms) {
   return d.getUTCFullYear() + pad2(d.getUTCMonth() + 1) + pad2(d.getUTCDate());
 }
 
+/*
+ * One programme at a time. A guide can carry a channel's day twice, some
+ * minutes apart (a German one: 13:00-13:25 beside 13:05-13:30), which the
+ * grid would draw over each other. The schedule begun is followed: where
+ * another programme starts as the last one ends, one starting inside the last
+ * is the other schedule's and is left out. Otherwise a short overlap ends the
+ * last one early, and one mostly inside it is left out.
+ * list is sorted, every programme with its stop.
+ */
+function oneAtATime(list) {
+  var starts = {}, out = [];
+  list.forEach(function (p) { starts[p.start] = true; });
+  list.forEach(function (p) {
+    var last = out[out.length - 1];
+    if (last && p.start < last.stop) {
+      var both = Math.min(last.stop, p.stop) - p.start;
+      if (starts[last.stop] || both * 2 > p.stop - p.start || both * 2 > last.stop - last.start) return;
+      last.stop = p.start;
+    }
+    out.push(p);
+  });
+  return out;
+}
+
 // Sorted by start; a programme with no stop runs to the next one's start.
 function tidy(list, shiftMs) {
   list.sort(function (a, b) { return a.start - b.start; });
@@ -1279,7 +1303,7 @@ function tidy(list, shiftMs) {
     if (out.length && out[out.length - 1].start === p.start) continue;
     out.push(p);
   }
-  return out;
+  return oneAtATime(out);
 }
 
 // A guide link and the login written into it, apart: { url, auth }, auth null for a bare link.
