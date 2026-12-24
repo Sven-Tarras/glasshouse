@@ -1,6 +1,4 @@
 {
- "home.tv.tvPlayerTitle": {"text": "تشغيل MPEG-TS في مشغّل التلفزيون", "from": "Play MPEG-TS in the TV’s player"},
- "home.tv.tvPlayerDesc": {"text": "يشغّل مشغّل التلفزيون نفسه كل صيغ الصوت، بما فيها Dolby، ويعرض كل المسارات الصوتية للقناة. أما مشغّل Glasshouse، المستخدم عند إيقاف هذا الخيار، فيُبقي القناة تعمل خلال الانقطاعات القصيرة لدى المزوّد، لكنه أقل موثوقية في تشغيل Dolby.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "srv.lgs.autoPowerOff": {"text": "إيقاف التشغيل التلقائي", "from": "Auto power off"},
  "srv.lgs.autoPowerOff.desc": {"text": "إعداد من LG نفسها: يوقف تشغيل التلفاز بعد هذه المدة من عدم استخدام جهاز التحكم، حتى أثناء تشغيل المحتوى. يعرض التلفاز رسالة قبل ذلك بخمس دقائق.", "from": "LG’s own setting: switches the TV off after this long without the remote being used, even while something is playing. The TV shows a message five minutes before."},
  "srv.lgs.autoPowerOff.h2": {"text": "ساعتان", "from": "2 hours"},
@@ -3144,6 +3142,8 @@
  "home.tv.trackN": {"from": "Track {n}", "text": "المسار {n}"},
  "home.tv.sound": {"from": "Sound", "text": "الصوت"},
  "home.tv.oneSound": {"from": "This channel has one sound track here", "text": "لهذه القناة مسار صوت واحد هنا"},
+ "home.tv.tvPlayerTitle": {"text": "تشغيل MPEG-TS في مشغّل التلفزيون", "from": "Play MPEG-TS in the TV’s player"},
+ "home.tv.tvPlayerDesc": {"text": "يشغّل مشغّل التلفزيون نفسه كل صيغ الصوت، بما فيها Dolby، ويعرض كل المسارات الصوتية للقناة. أما مشغّل Glasshouse، المستخدم عند إيقاف هذا الخيار، فيُبقي القناة تعمل خلال الانقطاعات القصيرة لدى المزوّد، لكنه أقل موثوقية في تشغيل Dolby.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "home.tv.oneFormat": {"from": "This channel has one kind of stream here", "text": "لهذه القناة نوع بث واحد هنا"},
  "home.tv.subtitles": {"from": "Subtitles", "text": "الترجمة"},
  "home.tv.noSubtitles": {"from": "This channel has no subtitles here", "text": "لا توجد ترجمة لهذه القناة هنا"},

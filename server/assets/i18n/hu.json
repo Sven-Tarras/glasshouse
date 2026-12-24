@@ -1,6 +1,4 @@
 {
- "home.tv.tvPlayerTitle": {"text": "MPEG-TS lejátszása a tévé lejátszójában", "from": "Play MPEG-TS in the TV’s player"},
- "home.tv.tvPlayerDesc": {"text": "A tévé saját lejátszója minden hangformátumot lejátszik, a Dolbyt is, és a csatorna összes hangsávját felkínálja. A Glasshouse lejátszója, amely kikapcsolt állapotban fut, átvészeli a szolgáltató rövid kimaradásait, de a Dolbyt kevésbé megbízhatóan játssza le.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "srv.lgs.autoPowerOff": {"text": "Automatikus kikapcsolás", "from": "Auto power off"},
  "srv.lgs.autoPowerOff.desc": {"text": "Az LG saját beállítása: ennyi idő után kikapcsolja a tévét, ha a távirányítót nem használják, akkor is, ha éppen megy valami. A tévé öt perccel előtte üzenetet jelenít meg.", "from": "LG’s own setting: switches the TV off after this long without the remote being used, even while something is playing. The TV shows a message five minutes before."},
  "srv.lgs.autoPowerOff.h2": {"text": "2 óra", "from": "2 hours"},
@@ -3143,6 +3141,8 @@
  "home.tv.trackN": {"from": "Track {n}", "text": "{n}. sáv"},
  "home.tv.sound": {"from": "Sound", "text": "Hang"},
  "home.tv.oneSound": {"from": "This channel has one sound track here", "text": "Ennek a csatornának itt egy hangsávja van"},
+ "home.tv.tvPlayerTitle": {"text": "MPEG-TS lejátszása a tévé lejátszójában", "from": "Play MPEG-TS in the TV’s player"},
+ "home.tv.tvPlayerDesc": {"text": "A tévé saját lejátszója minden hangformátumot lejátszik, a Dolbyt is, és a csatorna összes hangsávját felkínálja. A Glasshouse lejátszója, amely kikapcsolt állapotban fut, átvészeli a szolgáltató rövid kimaradásait, de a Dolbyt kevésbé megbízhatóan játssza le.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "home.tv.oneFormat": {"from": "This channel has one kind of stream here", "text": "Ennek a csatornának itt egyféle adatfolyama van"},
  "home.tv.subtitles": {"from": "Subtitles", "text": "Felirat"},
  "home.tv.noSubtitles": {"from": "This channel has no subtitles here", "text": "Ennek a csatornának itt nincs felirata"},

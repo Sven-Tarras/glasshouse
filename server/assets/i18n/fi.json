@@ -1,6 +1,4 @@
 {
- "home.tv.tvPlayerTitle": {"text": "Toista MPEG-TS television soittimessa", "from": "Play MPEG-TS in the TV’s player"},
- "home.tv.tvPlayerDesc": {"text": "Television oma soitin toistaa kaikki ääniformaatit, myös Dolbyn, ja näyttää kanavan kaikki ääniraidat. Glasshousen soitin, jota käytetään tämän ollessa pois päältä, pitää kanavan käynnissä palveluntarjoajan lyhyiden katkosten yli, mutta toistaa Dolbya epävarmemmin.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "srv.lgs.autoPowerOff": {"text": "Automaattinen virrankatkaisu", "from": "Auto power off"},
  "srv.lgs.autoPowerOff.desc": {"text": "LG:n oma asetus: sammuttaa television, kun kaukosäädintä ei ole käytetty näin pitkään aikaan, vaikka jotain olisi toistossa. Televisio näyttää viestin viisi minuuttia ennen.", "from": "LG’s own setting: switches the TV off after this long without the remote being used, even while something is playing. The TV shows a message five minutes before."},
  "srv.lgs.autoPowerOff.h2": {"text": "2 tuntia", "from": "2 hours"},
@@ -1617,6 +1615,8 @@
  "home.tv.trackN": {"from": "Track {n}", "text": "Raita {n}"},
  "home.tv.sound": {"from": "Sound", "text": "Ääni"},
  "home.tv.oneSound": {"from": "This channel has one sound track here", "text": "Tällä kanavalla on tässä yksi ääniraita"},
+ "home.tv.tvPlayerTitle": {"text": "Toista MPEG-TS television soittimessa", "from": "Play MPEG-TS in the TV’s player"},
+ "home.tv.tvPlayerDesc": {"text": "Television oma soitin toistaa kaikki ääniformaatit, myös Dolbyn, ja näyttää kanavan kaikki ääniraidat. Glasshousen soitin, jota käytetään tämän ollessa pois päältä, pitää kanavan käynnissä palveluntarjoajan lyhyiden katkosten yli, mutta toistaa Dolbya epävarmemmin.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "home.tv.oneFormat": {"from": "This channel has one kind of stream here", "text": "Tällä kanavalla on tässä yksi virtatyyppi"},
  "home.tv.subtitles": {"from": "Subtitles", "text": "Tekstitys"},
  "home.tv.noSubtitles": {"from": "This channel has no subtitles here", "text": "Tällä kanavalla ei ole tässä tekstitystä"},

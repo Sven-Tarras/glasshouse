@@ -1,6 +1,4 @@
 {
- "home.tv.tvPlayerTitle": {"text": "Spela upp MPEG-TS i tv:ns spelare", "from": "Play MPEG-TS in the TV’s player"},
- "home.tv.tvPlayerDesc": {"text": "Tv:ns egen spelare spelar alla ljudformat, även Dolby, och visar alla en kanals ljudspår. Glasshouses spelare, som används när detta är av, håller igång kanalen genom leverantörens korta avbrott men spelar Dolby mindre pålitligt.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "srv.lgs.autoPowerOff": {"text": "Automatisk avstängning", "from": "Auto power off"},
  "srv.lgs.autoPowerOff.desc": {"text": "LG:s egen inställning: stänger av TV:n när fjärrkontrollen inte har använts så här länge, även när något spelas upp. TV:n visar ett meddelande fem minuter innan.", "from": "LG’s own setting: switches the TV off after this long without the remote being used, even while something is playing. The TV shows a message five minutes before."},
  "srv.lgs.autoPowerOff.h2": {"text": "2 timmar", "from": "2 hours"},
@@ -1274,6 +1272,8 @@
  "home.tv.trackN": {"from": "Track {n}", "text": "Spår {n}"},
  "home.tv.sound": {"from": "Sound", "text": "Ljud"},
  "home.tv.oneSound": {"from": "This channel has one sound track here", "text": "Kanalen har ett ljudspår här"},
+ "home.tv.tvPlayerTitle": {"text": "Spela upp MPEG-TS i tv:ns spelare", "from": "Play MPEG-TS in the TV’s player"},
+ "home.tv.tvPlayerDesc": {"text": "Tv:ns egen spelare spelar alla ljudformat, även Dolby, och visar alla en kanals ljudspår. Glasshouses spelare, som används när detta är av, håller igång kanalen genom leverantörens korta avbrott men spelar Dolby mindre pålitligt.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "home.tv.oneFormat": {"from": "This channel has one kind of stream here", "text": "Kanalen har en strömtyp här"},
  "home.tv.subtitles": {"from": "Subtitles", "text": "Undertexter"},
  "home.tv.noSubtitles": {"from": "This channel has no subtitles here", "text": "Kanalen har inga undertexter här"},

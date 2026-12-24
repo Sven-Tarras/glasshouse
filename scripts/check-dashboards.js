@@ -9292,7 +9292,9 @@ function groups(web, tv) {
     { job: 'home', tabs: [], visits: [visitHomeArrangement, visitHomeVisibility, visitHomeColours, visitHomeInputsEditor, visitHomeEditor,
       visitHomeRecentsHidden, visitHomeSaverWake, visitHomePulseRests, visitHomeFillIcons, visitHomeNewsRests, visitHomeUploads, visitHomeShuffle, visitHomeLauncher, visitHomeReadiness, visitAudioOverride, visitAudioPollStill, visitHomeRecents, visitHomeBackLeaves, visitHomeGuide,
       visitHomeFadeAndInputs, visitHomeReturnOnce, visitHomeLoadedAhead, visitDragOrder] },
-    { job: 'home', tabs: [], visits: [visitHomeInternetTv, visitIptvChannels, visitSameChannel, visitIptvFirstRun, visitIptvOpenLast, visitGuideOpeningTab, visitTvChannels, visitTvGuideTile, visitFilms, visitSeries, visitPointerOff] },
+    { job: 'home', tabs: [], visits: [visitHomeInternetTv, visitIptvChannels, visitSameChannel, visitIptvFirstRun, visitIptvOpenLast, visitGuideOpeningTab, visitTvChannels, visitTvGuideTile] },
+    // This fork's own.
+    { job: 'home', tabs: [], visits: [visitFilms, visitSeries, visitPointerOff] },
     /*
      * Scrolling and motion read the row's place frame by frame, and missed
      * frames with the other groups sharing CI's four cores: 3 of 15 runs

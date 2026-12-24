@@ -427,25 +427,9 @@
       tvStream.tracksSeen = gen;
       tracks.applyPreferred(v, tvStream.item.pl + ':' + tvStream.item.key);
       var l = tracks.list(v);
+      if (tvStream.nativeRelay) readNativeTracks(gen, v);
+      if (!tvStream.serverTracks) return streamEvent('tracks', { audio: l.audio.length, text: l.text.length, listed: v.audioTracks ? 'yes' : 'no' });
       var it = tvStream.item;
-      if (!tvStream.serverTracks) {
-        // Through the relay in the TV's player (tracks 'native'): the formats it read, for the player's list.
-        if (tvStream.nativeRelay) {
-          deps.getJson('/api/iptv/tracks?pl=' + encodeURIComponent(it.pl) + '&key=' + encodeURIComponent(it.key), function (r) {
-            if (gen !== tvStream.gen || !r || !r.ok || !r.audio) return;
-            takeServerText(r);
-            var chId = it.pl + ':' + it.key;
-            codecMemo[chId] = r.audio.map(function (a) { return a.codec || ''; });
-            relayAudio[chId] = r.audio;
-            // The track kept for the channel, else the most channels in the language: the TV's player lists the relay's tracks in its order.
-            var at = chooseSound(r.audio, r.info && r.info.layouts, tracks.channelSound(chId), tracks.preferredAudio());
-            if (at !== -1 && tracks.list(v).audio.length === r.audio.length && tracks.enableAudio(v, at)) {
-              streamEvent('sound', { detail: (r.audio[at].lang || 'und') + '.' + r.audio[at].pid + '.auto' });
-            }
-          });
-        }
-        return streamEvent('tracks', { audio: l.audio.length, text: l.text.length, listed: v.audioTracks ? 'yes' : 'no' });
-      }
       /*
        * A channel recorded for Pause answers from the recording's tap, which
        * reads the tables when Home asks and may still be reading them: an
@@ -468,6 +452,23 @@
         });
       }
       read(0);
+    }
+
+    // Through the relay in the TV's player (tracks 'native'): the formats it read, for the player's list.
+    function readNativeTracks(gen, v) {
+      var it = tvStream.item;
+      deps.getJson('/api/iptv/tracks?pl=' + encodeURIComponent(it.pl) + '&key=' + encodeURIComponent(it.key), function (r) {
+        if (gen !== tvStream.gen || !r || !r.ok || !r.audio) return;
+        takeServerText(r);
+        var chId = it.pl + ':' + it.key;
+        codecMemo[chId] = r.audio.map(function (a) { return a.codec || ''; });
+        relayAudio[chId] = r.audio;
+        // The track kept for the channel, else the most channels in the language: the TV's player lists the relay's tracks in its order.
+        var at = chooseSound(r.audio, r.info && r.info.layouts, tracks.channelSound(chId), tracks.preferredAudio());
+        if (at !== -1 && tracks.list(v).audio.length === r.audio.length && tracks.enableAudio(v, at)) {
+          streamEvent('sound', { detail: (r.audio[at].lang || 'und') + '.' + r.audio[at].pid + '.auto' });
+        }
+      });
     }
 
     // The subtitles the relay read, and the language chosen last where the channel has it.

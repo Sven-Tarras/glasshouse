@@ -1,6 +1,4 @@
 {
- "home.tv.tvPlayerTitle": {"text": "Leisti MPEG-TS televizoriaus grotuve", "from": "Play MPEG-TS in the TV’s player"},
- "home.tv.tvPlayerDesc": {"text": "Televizoriaus grotuvas leidžia visus garso formatus, įskaitant Dolby, ir rodo visus kanalo garso takelius. Glasshouse grotuvas, naudojamas kai tai išjungta, išlaiko kanalą per trumpus tiekėjo trikdžius, bet Dolby leidžia ne taip patikimai.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "srv.lgs.autoPowerOff": {"text": "Automatinis išsijungimas", "from": "Auto power off"},
  "srv.lgs.autoPowerOff.desc": {"text": "Paties LG nustatymas: išjungia televizorių, kai pultas tiek laiko nenaudojamas, net jei kas nors rodoma. Prieš penkias minutes televizorius parodo pranešimą.", "from": "LG’s own setting: switches the TV off after this long without the remote being used, even while something is playing. The TV shows a message five minutes before."},
  "srv.lgs.autoPowerOff.h2": {"text": "2 valandos", "from": "2 hours"},
@@ -1746,6 +1744,8 @@
  "home.tv.offline": {"from": "Stream offline or unreachable", "text": "Srautas neveikia arba nepasiekiamas"},
  "home.tv.onNow": {"from": "On now", "text": "Dabar rodoma"},
  "home.tv.oneChannel": {"from": "1 channel", "text": "1 kanalas"},
+ "home.tv.tvPlayerTitle": {"text": "Leisti MPEG-TS televizoriaus grotuve", "from": "Play MPEG-TS in the TV’s player"},
+ "home.tv.tvPlayerDesc": {"text": "Televizoriaus grotuvas leidžia visus garso formatus, įskaitant Dolby, ir rodo visus kanalo garso takelius. Glasshouse grotuvas, naudojamas kai tai išjungta, išlaiko kanalą per trumpus tiekėjo trikdžius, bet Dolby leidžia ne taip patikimai.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "home.tv.oneFormat": {"from": "This channel has one kind of stream here", "text": "Šis kanalas čia turi tik vienos rūšies srautą"},
  "home.tv.oneSound": {"from": "This channel has one sound track here", "text": "Šis kanalas čia turi tik vieną garso takelį"},
  "home.tv.oneStream": {"from": "1 stream at a time", "text": "1 srautas vienu metu"},

@@ -1,6 +1,4 @@
 {
- "home.tv.tvPlayerTitle": {"text": "Odtwarzaj MPEG-TS w odtwarzaczu telewizora", "from": "Play MPEG-TS in the TV’s player"},
- "home.tv.tvPlayerDesc": {"text": "Odtwarzacz telewizora odtwarza każdy format dźwięku, także Dolby, i pokazuje wszystkie ścieżki dźwiękowe kanału. Odtwarzacz Glasshouse, używany gdy to jest wyłączone, utrzymuje kanał podczas krótkich przerw u dostawcy, ale odtwarza Dolby mniej niezawodnie.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "srv.lgs.autoPowerOff": {"text": "Automatyczne wyłączanie", "from": "Auto power off"},
  "srv.lgs.autoPowerOff.desc": {"text": "Ustawienie LG: wyłącza telewizor po takim czasie bez używania pilota, nawet gdy coś jest odtwarzane. Pięć minut wcześniej telewizor wyświetla komunikat.", "from": "LG’s own setting: switches the TV off after this long without the remote being used, even while something is playing. The TV shows a message five minutes before."},
  "srv.lgs.autoPowerOff.h2": {"text": "2 godziny", "from": "2 hours"},
@@ -3162,6 +3160,8 @@
  "home.tv.trackN": {"from": "Track {n}", "text": "Ścieżka {n}"},
  "home.tv.sound": {"from": "Sound", "text": "Dźwięk"},
  "home.tv.oneSound": {"from": "This channel has one sound track here", "text": "Ten kanał ma tu jedną ścieżkę dźwiękową"},
+ "home.tv.tvPlayerTitle": {"text": "Odtwarzaj MPEG-TS w odtwarzaczu telewizora", "from": "Play MPEG-TS in the TV’s player"},
+ "home.tv.tvPlayerDesc": {"text": "Odtwarzacz telewizora odtwarza każdy format dźwięku, także Dolby, i pokazuje wszystkie ścieżki dźwiękowe kanału. Odtwarzacz Glasshouse, używany gdy to jest wyłączone, utrzymuje kanał podczas krótkich przerw u dostawcy, ale odtwarza Dolby mniej niezawodnie.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "home.tv.oneFormat": {"from": "This channel has one kind of stream here", "text": "Ten kanał ma tu jeden rodzaj strumienia"},
  "home.tv.subtitles": {"from": "Subtitles", "text": "Napisy"},
  "home.tv.noSubtitles": {"from": "This channel has no subtitles here", "text": "Ten kanał nie ma tu napisów"},

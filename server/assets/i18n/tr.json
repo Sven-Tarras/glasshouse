@@ -1,6 +1,4 @@
 {
- "home.tv.tvPlayerTitle": {"text": "MPEG-TS’i televizyonun oynatıcısında oynat", "from": "Play MPEG-TS in the TV’s player"},
- "home.tv.tvPlayerDesc": {"text": "Televizyonun kendi oynatıcısı Dolby dahil her ses biçimini oynatır ve bir kanalın tüm ses parçalarını listeler. Bu kapalıyken kullanılan Glasshouse oynatıcısı, sağlayıcının kısa kesintilerinde kanalı sürdürür ama Dolby’yi daha az güvenilir oynatır.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "srv.lgs.autoPowerOff": {"text": "Otomatik kapanma", "from": "Auto power off"},
  "srv.lgs.autoPowerOff.desc": {"text": "LG’nin kendi ayarı: kumanda bu süre boyunca kullanılmazsa, bir şey oynatılırken bile TV’yi kapatır. TV beş dakika önce bir mesaj gösterir.", "from": "LG’s own setting: switches the TV off after this long without the remote being used, even while something is playing. The TV shows a message five minutes before."},
  "srv.lgs.autoPowerOff.h2": {"text": "2 saat", "from": "2 hours"},
@@ -1619,6 +1617,8 @@
  "home.tv.nothing": {"from": "Nothing matches.", "text": "Eşleşen bir şey yok."},
  "home.tv.onNow": {"from": "On now", "text": "Şu an yayında"},
  "home.tv.oneChannel": {"from": "1 channel", "text": "1 kanal"},
+ "home.tv.tvPlayerTitle": {"text": "MPEG-TS’i televizyonun oynatıcısında oynat", "from": "Play MPEG-TS in the TV’s player"},
+ "home.tv.tvPlayerDesc": {"text": "Televizyonun kendi oynatıcısı Dolby dahil her ses biçimini oynatır ve bir kanalın tüm ses parçalarını listeler. Bu kapalıyken kullanılan Glasshouse oynatıcısı, sağlayıcının kısa kesintilerinde kanalı sürdürür ama Dolby’yi daha az güvenilir oynatır.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "home.tv.oneFormat": {"from": "This channel has one kind of stream here", "text": "Bu kanalın burada tek tür yayını var"},
  "home.tv.oneSound": {"from": "This channel has one sound track here", "text": "Bu kanalın burada tek ses parçası var"},
  "home.tv.oneStream": {"from": "1 stream at a time", "text": "Aynı anda 1 yayın"},

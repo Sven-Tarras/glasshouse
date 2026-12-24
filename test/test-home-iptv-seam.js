@@ -106,7 +106,7 @@ console.log('  ✓ home.html carries none of IPTV\'s markup, styles or scripts')
   h.t = function (k, en) { return en; };
   h.esc = function (s) { return String(s); };
   var run = new Function('window', 'document', 't', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'console',
-    mod + '\nreturn window.TVWebHomeIptvUi;');
+    fs.readFileSync(path.join(assets, 'home-iptv-extras.js'), 'utf8') + mod + '\nreturn window.TVWebHomeIptvUi;');
   var noop = function () {};
   var ui = run(win, doc, h.t, schedule, cancel, noop, noop, { log: noop, error: noop, warn: noop });
   assert.ok(ui && typeof ui.install === 'function', 'the module sets window.TVWebHomeIptvUi');

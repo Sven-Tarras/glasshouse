@@ -10,7 +10,7 @@ var path = require('path');
 
 console.log('Running test-home-iptv-lineup.js ...');
 
-var mod = fs.readFileSync(path.join(__dirname, '..', 'server', 'assets', 'home-iptv-ui.js'), 'utf8');
+var mod = ['home-iptv-extras.js', 'home-iptv-ui.js'].map(function (f) { return fs.readFileSync(path.join(__dirname, '..', 'server', 'assets', f), 'utf8'); }).join('\n');
 
 function el() {
   var e = { style: {}, className: '', innerHTML: '', textContent: '', clientHeight: 0 };

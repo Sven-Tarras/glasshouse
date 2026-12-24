@@ -1,6 +1,4 @@
 {
- "home.tv.tvPlayerTitle": {"text": "Phát MPEG-TS bằng trình phát của TV", "from": "Play MPEG-TS in the TV’s player"},
- "home.tv.tvPlayerDesc": {"text": "Trình phát riêng của TV phát mọi định dạng âm thanh, kể cả Dolby, và liệt kê mọi rãnh âm thanh của kênh. Trình phát của Glasshouse, được dùng khi tắt mục này, giữ kênh chạy qua những lần nhà cung cấp gián đoạn ngắn nhưng phát Dolby kém ổn định hơn.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "srv.lgs.autoPowerOff": {"text": "Tự động tắt nguồn", "from": "Auto power off"},
  "srv.lgs.autoPowerOff.desc": {"text": "Cài đặt của chính LG: tắt TV sau khoảng thời gian này nếu không dùng điều khiển từ xa, kể cả khi đang phát nội dung. TV hiển thị thông báo trước năm phút.", "from": "LG’s own setting: switches the TV off after this long without the remote being used, even while something is playing. The TV shows a message five minutes before."},
  "srv.lgs.autoPowerOff.h2": {"text": "2 giờ", "from": "2 hours"},
@@ -1274,6 +1272,8 @@
  "home.tv.trackN": {"from": "Track {n}", "text": "Bản {n}"},
  "home.tv.sound": {"from": "Sound", "text": "Âm thanh"},
  "home.tv.oneSound": {"from": "This channel has one sound track here", "text": "Kênh này chỉ có một bản âm thanh ở đây"},
+ "home.tv.tvPlayerTitle": {"text": "Phát MPEG-TS bằng trình phát của TV", "from": "Play MPEG-TS in the TV’s player"},
+ "home.tv.tvPlayerDesc": {"text": "Trình phát riêng của TV phát mọi định dạng âm thanh, kể cả Dolby, và liệt kê mọi rãnh âm thanh của kênh. Trình phát của Glasshouse, được dùng khi tắt mục này, giữ kênh chạy qua những lần nhà cung cấp gián đoạn ngắn nhưng phát Dolby kém ổn định hơn.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "home.tv.oneFormat": {"from": "This channel has one kind of stream here", "text": "Kênh này chỉ có một loại luồng phát ở đây"},
  "home.tv.subtitles": {"from": "Subtitles", "text": "Phụ đề"},
  "home.tv.noSubtitles": {"from": "This channel has no subtitles here", "text": "Kênh này không có phụ đề ở đây"},

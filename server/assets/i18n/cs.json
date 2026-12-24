@@ -1,6 +1,4 @@
 {
- "home.tv.tvPlayerTitle": {"text": "Přehrávat MPEG-TS v přehrávači televizoru", "from": "Play MPEG-TS in the TV’s player"},
- "home.tv.tvPlayerDesc": {"text": "Vlastní přehrávač televizoru přehraje každý zvukový formát včetně Dolby a nabídne všechny zvukové stopy kanálu. Přehrávač Glasshouse, používaný při vypnutí, udrží kanál v chodu i přes krátké výpadky poskytovatele, ale Dolby přehrává méně spolehlivě.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "srv.lgs.autoPowerOff": {"text": "Automatické vypnutí", "from": "Auto power off"},
  "srv.lgs.autoPowerOff.desc": {"text": "Vlastní nastavení LG: vypne televizor po této době bez použití ovladače, i když se něco přehrává. Pět minut předem televizor zobrazí zprávu.", "from": "LG’s own setting: switches the TV off after this long without the remote being used, even while something is playing. The TV shows a message five minutes before."},
  "srv.lgs.autoPowerOff.h2": {"text": "2 hodiny", "from": "2 hours"},
@@ -1619,6 +1617,8 @@
  "home.tv.nothing": {"from": "Nothing matches.", "text": "Nic neodpovídá."},
  "home.tv.onNow": {"from": "On now", "text": "Právě běží"},
  "home.tv.oneChannel": {"from": "1 channel", "text": "1 kanál"},
+ "home.tv.tvPlayerTitle": {"text": "Přehrávat MPEG-TS v přehrávači televizoru", "from": "Play MPEG-TS in the TV’s player"},
+ "home.tv.tvPlayerDesc": {"text": "Vlastní přehrávač televizoru přehraje každý zvukový formát včetně Dolby a nabídne všechny zvukové stopy kanálu. Přehrávač Glasshouse, používaný při vypnutí, udrží kanál v chodu i přes krátké výpadky poskytovatele, ale Dolby přehrává méně spolehlivě.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "home.tv.oneFormat": {"from": "This channel has one kind of stream here", "text": "Tento kanál má tady jeden druh streamu"},
  "home.tv.oneSound": {"from": "This channel has one sound track here", "text": "Tento kanál má tady jednu zvukovou stopu"},
  "home.tv.oneStream": {"from": "1 stream at a time", "text": "1 stream najednou"},

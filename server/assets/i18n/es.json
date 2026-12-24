@@ -1,6 +1,4 @@
 {
- "home.tv.tvPlayerTitle": {"text": "Reproducir MPEG-TS en el reproductor del televisor", "from": "Play MPEG-TS in the TV’s player"},
- "home.tv.tvPlayerDesc": {"text": "El reproductor propio del televisor reproduce todos los formatos de sonido, Dolby incluido, y muestra todas las pistas de audio de un canal. El reproductor de Glasshouse, que se usa cuando esto está desactivado, mantiene el canal durante cortes breves del proveedor, pero reproduce Dolby de forma menos fiable.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "srv.lgs.autoPowerOff": {"text": "Apagado automático", "from": "Auto power off"},
  "srv.lgs.autoPowerOff.desc": {"text": "Ajuste propio de LG: apaga el televisor tras este tiempo sin usar el mando, aunque se esté reproduciendo algo. El televisor muestra un mensaje cinco minutos antes.", "from": "LG’s own setting: switches the TV off after this long without the remote being used, even while something is playing. The TV shows a message five minutes before."},
  "srv.lgs.autoPowerOff.h2": {"text": "2 horas", "from": "2 hours"},
@@ -3143,6 +3141,8 @@
  "home.tv.trackN": {"from": "Track {n}", "text": "Pista {n}"},
  "home.tv.sound": {"from": "Sound", "text": "Sonido"},
  "home.tv.oneSound": {"from": "This channel has one sound track here", "text": "Este canal tiene una sola pista de sonido aquí"},
+ "home.tv.tvPlayerTitle": {"text": "Reproducir MPEG-TS en el reproductor del televisor", "from": "Play MPEG-TS in the TV’s player"},
+ "home.tv.tvPlayerDesc": {"text": "El reproductor propio del televisor reproduce todos los formatos de sonido, Dolby incluido, y muestra todas las pistas de audio de un canal. El reproductor de Glasshouse, que se usa cuando esto está desactivado, mantiene el canal durante cortes breves del proveedor, pero reproduce Dolby de forma menos fiable.", "from": "The TV’s own player plays every sound format, Dolby included, and lists all of a channel’s sound tracks. Glasshouse’s player, used when this is off, keeps a channel playing through a provider’s short dropouts but plays Dolby less reliably."},
  "home.tv.oneFormat": {"from": "This channel has one kind of stream here", "text": "Este canal tiene un solo tipo de emisión aquí"},
  "home.tv.subtitles": {"from": "Subtitles", "text": "Subtítulos"},
  "home.tv.noSubtitles": {"from": "This channel has no subtitles here", "text": "Este canal no tiene subtítulos aquí"},
