@@ -132,9 +132,6 @@ def main():
             done = not keep
             return 1
         git('-c', 'user.name=fork-update', '-c', 'user.email=noreply@localhost', 'commit', '-q', '-m', 'Merge ' + tag + ' into the fork', cwd=tree)
-        modules = ROOT / 'node_modules'
-        if modules.exists() and not os.path.exists(tree + '/node_modules'):
-            os.symlink(modules, tree + '/node_modules')
         ok = subprocess.run(['scripts/check-all.sh', '--quick'], cwd=tree).returncode == 0
         print('Checks passed.' if ok else 'Checks failed: see above.')
         done = ok or not keep
