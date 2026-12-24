@@ -78,6 +78,8 @@
  */
 var fs = require('fs');
 var listApps = require('./util').listApps;
+var readJson = require('./util').readJson;
+var writeJsonAtomic = require('./util').writeJsonAtomic;
 var path = require('path');
 var msg = require('./say').msg;
 var allocBuffer = require('./util').allocBuffer;
@@ -87,6 +89,7 @@ var levelBar = require('./levelbar');
 var volumeOverlay = require('./volumeoverlay');
 var voiceCard = require('./voicecard');
 var frameCounter = require('./framecounter');
+var barSpinner = require('./barspinner');
 var remotes = require('./remotes');
 
 var CONFIG_KEY = 'com.webos.surfacemanager.keyFilters';
@@ -120,7 +123,6 @@ var INPUT_BAR = 'com.tvweb.inputbar';
 var HOME_BAR = 'com.tvweb.homebar';
 var HA_BAR = 'com.tvweb.habar';
 var SETTINGS_BAR = 'com.tvweb.settingsbar';
-var IPTV_APP = 'com.tvweb.iptv';
 var INPUT_BAR_DIR = '/media/developer/apps/usr/palm/applications/' + INPUT_BAR;
 // The separate app earlier Glasshouse Home builds installed, now removed; a key
 // still set to it opened nothing, and is moved to HOME_APP at start.
@@ -148,18 +150,19 @@ var APP_PREFIX = 'com.webos.app.';
  */
 var MEDIA_PREFIX = 'media:';
 var MEDIA_CODES = {
-  ok: 28,
+  up: 103, down: 108, left: 105, right: 106, ok: 28,
   play: 207, pause: 119, stop: 128, rewind: 168, fastForward: 208,
   volumeUp: 115, volumeDown: 114, mute: 113,
   red: 398, green: 399, yellow: 400, blue: 401
 };
-var MEDIA_ACTIONS = ['ok', 'play', 'pause', 'stop', 'rewind', 'fastForward', 'volumeUp', 'volumeDown', 'mute', 'red', 'green', 'yellow', 'blue'];
+var MEDIA_ACTIONS = ['up', 'down', 'left', 'right', 'ok', 'play', 'pause', 'stop', 'rewind', 'fastForward', 'volumeUp', 'volumeDown', 'mute', 'red', 'green', 'yellow', 'blue'];
 var COLOR_MEDIA_ACTIONS = ['red', 'green', 'yellow', 'blue'];
 function isColorMedia(id) {
   return typeof id === 'string' && id.indexOf(MEDIA_PREFIX) === 0 &&
     COLOR_MEDIA_ACTIONS.indexOf(id.substring(MEDIA_PREFIX.length)) !== -1;
 }
-var MEDIA_REPEATS = { volumeUp: true, volumeDown: true };
+var MEDIA_REPEATS = { up: true, down: true, left: true, right: true, volumeUp: true, volumeDown: true };
+var NUMBER_PAD = { num2: 'media:up', num4: 'media:left', num5: 'media:ok', num6: 'media:right', num8: 'media:down' };
 /*
  * Screen off, as the dashboard's: tvpower's turnOffScreen blanks the panel and
  * any key brings the picture back (#1085). The key's own release brought it
@@ -213,6 +216,7 @@ var HOME_ASSISTANT = 'action:homeAssistant';
  * Offered where there is an IPTV playlist (lib/iptv) and the guide can open.
  */
 var HOME_GUIDE = 'action:homeGuide';
+var IPTV_ONLY = 'action:iptvGuideOnly';
 /*
  * LG's own signal info overlay (the hidden VRR / HDMI info, which the Green
  * key opens when pressed 7 times), opened as LG's does: tvhotkey's
@@ -422,6 +426,7 @@ var KEYS = [
   // heldSymbol: a Magic Remote times these itself and, held, sends another key
   // in place of the button's own (an MR22N's Guide sends List, its Settings
   // LG's all settings key), so the filter never sees the button stay down.
+  // An MR21N sends the two the other way round: remotes.json's swappedHolds.
   { key: 'guide', lg: 'IR_KEY_GUIDE', log: 'KEY_GUIDE', symbol: 'WebOS.Key_webOS_TVGuide', title: 'Guide', heldSymbol: 'WebOS.Key_webOS_ProgramList' },
   { key: 'input', lg: 'IR_KEY_TV_VIDEO', symbol: 'WebOS.Key_webOS_InputSource', title: 'Input', heldSymbol: 'Qt.Key_Video' },
   { key: 'settings', lg: 'IR_KEY_MENU', symbol: 'WebOS.Key_webOS_Settings', title: 'Settings', heldSymbol: 'Qt.Key_Option' },
@@ -484,6 +489,8 @@ var haVoiceChangedFn = function (on) { return on; }; // told whether a key is se
 // Installs or removes the input bar's app, (action, cb) as tvweb.js's tvApp;
 // null where this server cannot.
 var barAppFn = null;
+// Whether a further press closes the input bar, as the Inputs tab sets it.
+var inputBarPressClosesFn = function () { return false; };
 // Whether this TV is offered the input bar (lib/inputbar.js allowed).
 var barAllowedFn = function () { return false; };
 /*
@@ -563,6 +570,8 @@ var messagesPath = MESSAGES_LOG;
 var reapplyDelayMs = 1000;
 // The LG remotes in use, as cb({ auto: catalogue entries (null for one not catalogued), detected: what lib/remotedetect found }).
 var detectRemotesFn = null;
+// The catalogue entry of the remote paired now, or null.
+var pairedRemoteFn = function () { return null; };
 
 function init(opts) {
   opts = opts || {};
@@ -595,6 +604,7 @@ function init(opts) {
   surfaceToneFn = typeof opts.surfaceTone === 'function' ? opts.surfaceTone : function () { return 'graphite'; };
   barAppFn = typeof opts.inputBarApp === 'function' ? opts.inputBarApp : null;
   barAllowedFn = typeof opts.inputBarAllowed === 'function' ? opts.inputBarAllowed : function () { return false; };
+  inputBarPressClosesFn = typeof opts.inputBarPressCloses === 'function' ? opts.inputBarPressCloses : function () { return false; };
   homeBarAppFn = typeof opts.homeBarApp === 'function' ? opts.homeBarApp : null;
   homeBarAllowedFn = typeof opts.homeBarAllowed === 'function' ? opts.homeBarAllowed : function () { return false; };
   homeBarKeySetFn = typeof opts.onHomeBarKey === 'function' ? opts.onHomeBarKey : null;
@@ -652,6 +662,8 @@ function init(opts) {
   compositorRestartedFn = opts.compositorRestarted || function () {};
   messagesPath = opts.messagesPath || MESSAGES_LOG;
   detectRemotesFn = typeof opts.detectRemotes === 'function' ? opts.detectRemotes : null;
+  pairedRemoteFn = typeof opts.pairedRemote === 'function' ? opts.pairedRemote : function () { return null; };
+  lastSwaps = null;
   if (typeof opts.reapplyDelayMs === 'number') reapplyDelayMs = opts.reapplyDelayMs;
   muteToastsMs = opts.muteToastsMs || 0;
   powerTimers.forEach(function (t) { clearTimeout(t); });
@@ -806,7 +818,7 @@ function followScreenshotKeys(map) {
 function handleScreenshotKey(code) {
   var key = screenshotTargets[code];
   if (!key || !screenshotsOn()) return;
-  var id = readMap()[key];
+  var id = activeMap()[key];
   if (isScreenshot(id)) takeScreenshot(id);
 }
 
@@ -894,6 +906,61 @@ function readHolds() {
   return out;
 }
 
+// The switch covers five presses and their holds. Keep the owner's choices
+// in place for backups and for the apps they need, even while covered.
+function numberPadOffered() {
+  var keys = keysOnTv();
+  return !!keys && Object.keys(NUMBER_PAD).every(function (key) { return keys.indexOf(keyByName(key)) !== -1; });
+}
+
+function numberPadOn() {
+  return (readJson(mapFile(), null) || {}).numberPad === true && numberPadOffered();
+}
+
+function activeMap() {
+  var map = readMap();
+  if (numberPadOn()) Object.keys(NUMBER_PAD).forEach(function (key) { map[key] = NUMBER_PAD[key]; });
+  return map;
+}
+
+function activeHolds() {
+  var holds = readHolds();
+  if (numberPadOn()) Object.keys(NUMBER_PAD).forEach(function (key) { delete holds[key]; });
+  return holds;
+}
+
+// Only the assignments being replaced have to match the confirmation.
+// A button set to do nothing ('') is a choice, too.
+function numberPadAssignments(map, holds, qa) {
+  var assigned = {};
+  Object.keys(NUMBER_PAD).forEach(function (key) {
+    if (map[key] !== undefined || holds[key]) assigned[key] = { press: map[key] === undefined ? null : map[key], hold: holds[key] || '' };
+  });
+  // A Quick Access title may be translated for the page. Compare the
+  // underlying app and channel only where the key still types its digit.
+  ((qa && qa.keys) || []).forEach(function (k) {
+    var key = 'num' + k.key;
+    if (NUMBER_PAD[key] && !assigned[key] && k.id) assigned[key] = { quickAccess: k.id, channel: k.channel || '' };
+  });
+  return assigned;
+}
+
+function setNumberPad(on, confirmed, cb, qa) {
+  if (!lunaFn || !numberPadOffered()) return cb({ ok: false, error: msg('srv.remoteKeys.badKey', 'This TV does not have that key') });
+  if (typeof on !== 'boolean') return cb({ ok: false, error: msg('srv.remoteKeys.badSpeakerBar', 'On or off expected') });
+  if (on === numberPadOn()) return cb({ ok: true });
+  var map = readMap(), holds = readHolds();
+  if (on && !sameValue(confirmed || {}, numberPadAssignments(map, holds, qa))) {
+    return cb({ ok: false, error: msg('srv.remoteKeys.numberPadChanged', 'The number keys have changed. Check their assignments and try again.') });
+  }
+  // Reapply the previous switch state if configd refused it. Keep any
+  // other changes made while we waited for its reply.
+  save(map, function (r) {
+    if (r.ok || numberPadOn() !== on) return cb(r);
+    save(readMap(), function () { cb(r); }, undefined, undefined, readHolds(), !on);
+  }, undefined, undefined, holds, on);
+}
+
 // Every id a press or a hold is set to.
 function idsInUse() {
   var map = readMap(), holds = readHolds();
@@ -904,12 +971,13 @@ function idsInUse() {
 /*
  * What a key does all the while it is held, or as soon as it goes down: a key
  * pressed for one of these has no hold of its own, and none is set to a hold.
- * Brightness and volume repeat, voice listens until the key is let go, and
+ * Brightness, arrows and volume repeat, voice listens until the key is let go, and
  * Home Assistant and screenshots read the press from the remote itself.
  */
 function usesHold(id) {
   return isBrightnessAction(id) || id === HA_VOICE || id === HOME_ASSISTANT || isScreenshot(id) ||
-    id === MEDIA_PREFIX + 'volumeUp' || id === MEDIA_PREFIX + 'volumeDown';
+    (typeof id === 'string' && id.indexOf(MEDIA_PREFIX) === 0 &&
+      Object.prototype.hasOwnProperty.call(MEDIA_REPEATS, id.substring(MEDIA_PREFIX.length)));
 }
 
 // The Linux code a key's press is handed back to LG with, or 0 where it is not known.
@@ -1123,9 +1191,11 @@ function setFrameCounter(value, cb) {
   });
 }
 
-// Whether the bars are blue-grey, as the Appearance tab sets them.
-function blueGrey() {
-  return surfaceToneFn() === 'blue-grey';
+// The Appearance tab's colour, put on what draws the level bar: nothing for graphite.
+function addTone(to) {
+  var tone = surfaceToneFn();
+  if (tone === 'blue-grey') to.blueGrey = true;
+  else if (tone === 'black') to.black = true;
 }
 
 /*
@@ -1139,8 +1209,23 @@ function surfaceToneChanged() {
   if (!volumeDisplayOn() && !speakerBarOn() && !Object.keys(map).some(function (k) { return isBrightnessAction(map[k]); })) return;
   hasNativeFilters(function (yes) {
     if (yes) return;
-    writeKeys(readMap(), function (ok) {
+    writeKeys(activeMap(), function (ok) {
       if (!ok) console.log('remotekeys: the TV did not take the volume display\'s colour');
+    }, readHome(), readStarting());
+  });
+}
+
+/*
+ * Whether a further press closes the input bar changed: the filter hands it to
+ * the bar the other way from now on. Only where a key opens the bar, and not on
+ * webOS 11, whose bar's page goes by the setting itself.
+ */
+function inputBarPressChanged() {
+  if (!lunaFn || !opensInputBar()) return;
+  hasNativeFilters(function (yes) {
+    if (yes) return;
+    writeKeys(activeMap(), function (ok) {
+      if (!ok) console.log('remotekeys: the TV did not take what a further press does to the input bar');
     }, readHome(), readStarting());
   });
 }
@@ -1152,17 +1237,19 @@ function followHdr() {
 
 // An external speaker's level, for the filter's bar: only where that bar can be
 // drawn (the filter in the compositor, not webOS 11's native filters). muted: true draws it as muted.
-function setSpeakerVolume(level, cb, muted) {
+// quiet: true hands it on for the next key, without drawing it.
+function setSpeakerVolume(level, cb, muted, quiet) {
+  if (speakerOverlayOn() && quiet) return (cb || function () {})({ ok: false });
   if (speakerOverlayOn()) return speakerOverlayFn(level, cb || function () {});
   if (!speakerBarOn()) return (cb || function () {})({ ok: false });
-  levelBar.setSpeakerVolume(level, cb, muted);
+  levelBar.setSpeakerVolume(level, cb, muted, quiet);
 }
 
 // What the bar's app is launched with to show a Brightness key's level.
 function brightnessParams(level) {
-  /** @type {{glasshouse: string, kind: string, level: number, style: string, blueGrey?: boolean}} */
+  /** @type {{glasshouse: string, kind: string, level: number, style: string, blueGrey?: boolean, black?: boolean}} */
   var params = { glasshouse: 'osd', kind: 'brightness', level: level, style: brightnessBarStyle() };
-  if (blueGrey()) params.blueGrey = true;
+  addTone(params);
   return params;
 }
 
@@ -1257,7 +1344,8 @@ function readRemoteSelection() {
 }
 
 // step, style, selection, speakerBar, volume ({ style, hdrDim }) and counter are kept as they were in the file unless one is given ('' for the default step or style).
-function writeMap(map, home, starting, step, style, selection, speakerBar, volume, counter, holds) {
+function writeMap(map, home, starting, step, style, selection, speakerBar, volume, counter, holds, numberPad) {
+  if (numberPad === undefined) numberPad = numberPadOn();
   holds = fittingHolds(holds || readHolds(), map);
   levelBar.forgetStyle();
   if (step === undefined) step = readStoredBrightnessStep();
@@ -1266,7 +1354,7 @@ function writeMap(map, home, starting, step, style, selection, speakerBar, volum
   if (speakerBar === undefined) speakerBar = readStoredSpeakerBar();
   if (volume === undefined) volume = readStoredVolume();
   if (counter === undefined) counter = readStoredCounter();
-  if (!Object.keys(map).length && !Object.keys(holds).length && !home && !starting && !step && !style && selection.mode === 'auto' && !speakerBar &&
+  if (!numberPad && !Object.keys(map).length && !Object.keys(holds).length && !home && !starting && !step && !style && selection.mode === 'auto' && !speakerBar &&
       !volume.style && volume.hdrDim && !counter) {
     try { fs.unlinkSync(mapFile()); } catch (e) { if (e.code !== 'ENOENT') throw e; }
     appSwitcher.configure([]);
@@ -1274,6 +1362,7 @@ function writeMap(map, home, starting, step, style, selection, speakerBar, volum
   }
   var j = { keys: map, updated: new Date().toISOString() };
   if (Object.keys(holds).length) j.holds = holds;
+  if (numberPad) j.numberPad = true;
   if (home) j.home = home;
   if (starting) j.starting = starting;
   if (step) j.brightnessStep = step;
@@ -1283,7 +1372,7 @@ function writeMap(map, home, starting, step, style, selection, speakerBar, volum
   if (volume.style) j.volumeStyle = volume.style;
   if (!volume.hdrDim) j.volumeHdrDim = false;
   if (counter) j.frameCounter = counter;
-  fs.writeFileSync(mapFile(), JSON.stringify(j, null, 2) + '\n', 'utf8');
+  writeJsonAtomic(mapFile(), j);
   appSwitcher.configure(idsInUse());
 }
 
@@ -1299,6 +1388,7 @@ function filterSource() {
     ' * configd value ' + MAP_KEY + '. First in ' + CONFIG_KEY + ',',
     ' * so a key set there never reaches LG\'s filters. */',
     'var glasshouseKeyIds = {};',
+    'var glasshouseIptvPress = false;',
     'var glasshouseCodes = {};',
     '// What holding a key does, the code its short press is handed back to LG with, and the keys now down.',
     'var glasshouseHoldIds = {};',
@@ -1324,11 +1414,13 @@ function filterSource() {
     // Glasshouse Home has a Home Assistant tile in focus that steps: Channel
     // up and down set to Brightness go to Home instead, while it is in front.
     'var glasshouseHomeAdjust = false;',
+    'var glasshouseInputBarPressCloses = false;',
     'var glasshouseGuideApp = "";',
     'var glasshouseChannelCodes = {};',
     'var glasshousePiccapRun = 0;',
     voiceCard.filterSource(serverPort, INPUT_BAR),
     frameCounter.filterSource(serverPort),
+    barSpinner.filterSource(SETTINGS_BAR),
     '',
     '// Key code by name; a name this firmware lacks is left out.',
     'function glasshouseKeyCodes() {',
@@ -1377,12 +1469,27 @@ function filterSource() {
     '            if (sent === undefined || !holdIds.hasOwnProperty(codes[button])) continue;',
     '            if (!ids.hasOwnProperty(sent) && !holdIds.hasOwnProperty(sent)) heldIds[sent] = holdIds[codes[button]];',
     '        }',
+    '        // A remote that sends a button\'s own key when held, and the other when pressed.',
+    '        var swapped = value.swapped || [];',
+    '        for (var i = 0; i < swapped.length; i++) {',
+    '            var own = codes[swapped[i]], pressSends = sends[swapped[i]];',
+    '            if (own === undefined || pressSends === undefined) continue;',
+    '            delete heldIds[pressSends];',
+    '            // With the press set and no hold, the hold is None: LG gets neither.',
+    '            if (holdIds.hasOwnProperty(own)) heldIds[own] = holdIds[own];',
+    '            else if (ids.hasOwnProperty(own)) heldIds[own] = "";',
+    '            if (ids.hasOwnProperty(own)) ids[pressSends] = ids[own];',
+    '            delete holdIds[own];',
+    '            delete holdCodes[own];',
+    '            delete ids[own];',
+    '        }',
     '        glasshouseHeldIds = heldIds;',
     '        glasshouseHoldIds = holdIds;',
     '        glasshouseHoldCodes = holdCodes;',
     '        glasshouseKeyIds = ids;',
     '        glasshouseCodes = codes;',
     '        glasshouseHomeAdjust = value.homeAdjust === true;',
+    '        glasshouseInputBarPressCloses = value.inputBarPressCloses === true;',
     '        glasshouseGuideApp = typeof value.guideApp === "string" ? value.guideApp : "";',
     '        glasshouseChannelCodes = {};',
     '        if (codes.channelup !== undefined) glasshouseChannelCodes[codes.channelup] = true;',
@@ -1399,6 +1506,9 @@ function filterSource() {
     '    }',
     '}',
     '',
+    // The page is told at each press, as one can come before it has read the setting,
+    // with the press's number, as webOS 4.4.3 hands the page a relaunch twice.
+    'function glasshouseInputBarParams() { return glasshouseInputBarPressCloses ? JSON.stringify({ "pressCloses": true, "press": ++glasshouseBarPress }) : "{}"; }',
     // Whether the input bar is the window in front, by the compositor's own
     // helpers as LG's appLaunch.js uses them on webOS 6. Where they are missing
     // the bar is opened again, and the page moves on at the relaunch instead.
@@ -1743,7 +1853,10 @@ function filterSource() {
     // Relaunching a window already on screen redraws it, which shows as a
     // flash, so a further press goes to the bar as Right (Linux KEY_RIGHT 106,
     // as LG's appLaunch.js names it), which moves it to the next input.
-    '        if (!autoRepeat) global.sendKeyToFocusWindow(Qt.Key_Right, pressed, 106);',
+    // Set to close it instead, the press is a relaunch, which the page closes
+    // at: as a key it could not be told from the Right button's.
+    '        if (!glasshouseInputBarPressCloses) { if (!autoRepeat) global.sendKeyToFocusWindow(Qt.Key_Right, pressed, 106); }',
+    '        else if (pressed && !autoRepeat) applicationManager.launch(id, glasshouseInputBarParams());',
     '    } else if (pressed && !autoRepeat && id) {',
     '        console.info("glasshouse keyfilter: key", key, "opens", id);',
     // Home opened as the Home key opens it, so Glasshouse Home opens as Home;
@@ -1752,7 +1865,8 @@ function filterSource() {
     '        var glasshouseBar = id === ' + JSON.stringify(HOME_BAR) + ' || id === ' + JSON.stringify(HA_BAR) + ' || id === ' + JSON.stringify(SETTINGS_BAR) + ';',
     '        applicationManager.launch(id, id === ' + JSON.stringify(HOME_APP),
     '            ? JSON.stringify({ "activateType": "home", "launchType": "homeKey" })',
-    '            : (glasshouseBar ? JSON.stringify({ "glasshouse": "bar", "press": ++glasshouseBarPress }) : "{}"));',
+    '            : (glasshouseBar ? JSON.stringify({ "glasshouse": "bar", "press": ++glasshouseBarPress }) : id === ' + JSON.stringify(INPUT_BAR) + ' ? glasshouseInputBarParams() : "{}"));',
+    '        if (glasshouseBar || id === ' + JSON.stringify(INPUT_BAR) + ') glasshouseBarSpinnerShow(id);',
     '        if (glasshouseBar) glasshouseTellBarPress(id, glasshouseBarPress);',
     '    }',
     '    return KeyPolicy.Accepted;',
@@ -1832,6 +1946,15 @@ function filterSource() {
     '            if (!pressed) glasshousePassCode = 0;',
     '            return KeyPolicy.NextPolicy;',
     '        }',
+    // Pair the release with its press even if focus or the saved mapping changes.
+    '        if (key === glasshouseCodes.guide) {',
+    '            if (!pressed && glasshouseIptvPress) {',
+    '                glasshouseIptvPress = false;',
+    '                return KeyPolicy.Accepted;',
+    '            }',
+    '            if (autoRepeat && glasshouseIptvPress) return KeyPolicy.Accepted;',
+    '            if (pressed && !autoRepeat) glasshouseIptvPress = false;',
+    '        }',
     '        if (pressed ? glasshouseHeldIds.hasOwnProperty(key) : glasshouseHeldDown.hasOwnProperty(key)) {',
     '            if (pressed && autoRepeat) return KeyPolicy.Accepted;',
     '            var heldId = pressed ? glasshouseHeldIds[key] : glasshouseHeldDown[key];',
@@ -1846,7 +1969,14 @@ function filterSource() {
     '            return KeyPolicy.Accepted;',
     '        }',
     '        if (!glasshouseKeyIds.hasOwnProperty(key)) return KeyPolicy.NextPolicy;',
-    '        return glasshouseAct(key, glasshouseKeyIds[key], pressed, autoRepeat);',
+    '        var id = glasshouseKeyIds[key];',
+    '        if (id === ' + JSON.stringify(IPTV_ONLY) + ') {',
+    '            if (key !== glasshouseCodes.guide || !pressed || autoRepeat || !glasshouseHomeInFront("com.tvweb.iptv")) return KeyPolicy.NextPolicy;',
+    '            applicationManager.launch("com.tvweb.iptv", JSON.stringify({ "glasshouse": "guide" }));',
+    '            glasshouseIptvPress = true;',
+    '            return KeyPolicy.Accepted;',
+    '        }',
+    '        return glasshouseAct(key, id, pressed, autoRepeat);',
     '    } catch (e) {',
     '        console.warn("glasshouse keyfilter: " + e + "; key passed on");',
     '        return KeyPolicy.NextPolicy;',
@@ -1864,17 +1994,54 @@ function readChain(cb) {
   });
 }
 
+// The buttons whose press and hold the paired remote sends the other way round (swappedHolds in remotes.json).
+function pairedSwaps() {
+  var remote = pairedRemoteFn();
+  return (remote && remote.swappedHolds) || [];
+}
+
+/*
+ * Those of them to put right, out of the ones set here. A sent key set to
+ * something itself (List / Guide) keeps that, and its button is then left as
+ * the TV reports it. So is a button whose press is one that cannot have a hold
+ * beside it: a screenshot follows the button's own key in the TV's log, and
+ * Home Assistant voice listens while that key is down.
+ */
+function swappedButtons(map, holds) {
+  // A press set to do nothing is '', and is set.
+  function isSet(name) { return map[name] !== undefined || !!holds[name]; }
+  return pairedSwaps().filter(function (name) {
+    var def = keyByName(name);
+    if (!def || !def.heldSymbol || !isSet(name) || usesHold(map[name])) return false;
+    return !KEYS.some(function (k) { return k.symbol === def.heldSymbol && isSet(k.key); });
+  });
+}
+
+// Whether a press of this button reaches the filter as the key the remote sends for it held.
+function pressSwapped(name) {
+  return nativeFilters !== true && swappedButtons(readMap(), readHolds()).indexOf(name) !== -1;
+}
+
+// Whether the key is only what the paired remote sends for a press of a button
+// it swaps, so that the button's own row covers it. One already set stays.
+function coveredBySwap(k, swaps, map, holds) {
+  if (map[k.key] !== undefined || holds[k.key]) return false;
+  return swaps.some(function (name) { return keyByName(name).heldSymbol === k.symbol && !usesHold(map[name]); });
+}
+
 // What each key does, for the filter. cb(ok).
 function writeKeys(map, cb, home, starting) {
   var configs = {};
   // The whole value is replaced on each write, so leaving one out clears it.
   var value = { keys: inEffect(map) };
-  var holds = inEffect(fittingHolds(readHolds(), map)), holdNames = Object.keys(holds);
+  var holds = inEffect(fittingHolds(activeHolds(), map)), holdNames = Object.keys(holds);
   if (holdNames.length) {
     value.holds = holds;
     value.holdCodes = {};
     holdNames.forEach(function (k) { if (handBackCode(k)) value.holdCodes[k] = handBackCode(k); });
   }
+  var swapped = swappedButtons(value.keys, holds);
+  if (swapped.length) value.swapped = swapped;
   if (home) value.home = home;
   if (starting) value.starting = starting;
   var step = readStoredBrightnessStep();
@@ -1890,7 +2057,8 @@ function writeKeys(map, cb, home, starting) {
   if (speakerBarOn()) value.speakerBar = true;
   if (volumeDisplayOn()) value.volumeStyle = volumeStyle();
   if (!readStoredVolume().hdrDim) value.volumeHdrDim = false;
-  if (blueGrey()) value.blueGrey = true;
+  addTone(value);
+  if (inputBarPressClosesFn()) value.inputBarPressCloses = true;
   if (counterOn()) value.frameCounter = readStoredCounter();
   if (serverHolds()) value.serverHolds = true;
   if (Object.keys(value.keys).some(function (k) { return value.keys[k] === HA_VOICE; })) {
@@ -1915,7 +2083,7 @@ function inEffect(map) {
   var out = {}, on = null, piccap = null;
   for (var k in map) {
     if (!Object.prototype.hasOwnProperty.call(map, k)) continue;
-    if (map[k] === HOME_GUIDE) {
+    if (map[k] === HOME_GUIDE || map[k] === IPTV_ONLY) {
       if (on === null) on = homeGuideOn();
       if (!on) continue;
     }
@@ -1933,15 +2101,20 @@ function inEffect(map) {
 // Glasshouse Home, its playlists, or PicCap came or went: keys set to them follow.
 var lastHomeGuide = null;
 var lastHomeGuideApp = null;
+// The buttons the paired remote swaps, when last looked.
+var lastSwaps = null;
 var lastPiccap = null;
 var lastAddons = null;
 function availabilityChanged() {
+  // A remote that sends its buttons another way round was paired, or gave way to one that does not.
+  var swaps = pairedSwaps().join(','), swapsChanged = lastSwaps !== null && swaps !== lastSwaps && nativeFilters !== true;
+  lastSwaps = swaps;
   var on = homeGuideOn(), app = on ? homeGuideAppFn() : '', pOn = piccapOn();
   // The add-on choices this TV can act on, as one string to compare.
   var addonSig = addonChoices().map(function (c) { return c.id; }).join(',');
   var addonsChanged = lastAddons !== null && addonSig !== lastAddons;
   lastAddons = addonSig;
-  if (on === lastHomeGuide && app === lastHomeGuideApp && pOn === lastPiccap && !addonsChanged) return;
+  if (on === lastHomeGuide && app === lastHomeGuideApp && pOn === lastPiccap && !addonsChanged && !swapsChanged) return;
   var firstGuide = lastHomeGuide === null && on !== lastHomeGuide;
   var guideChanged = on !== lastHomeGuide || app !== lastHomeGuideApp;
   lastHomeGuide = on;
@@ -1949,7 +2122,7 @@ function availabilityChanged() {
   lastPiccap = pOn;
   var ids = idsInUse();
   var setGuide = ids.indexOf(HOME_GUIDE) !== -1, setPiccap = ids.indexOf(PICCAP_TOGGLE) !== -1, setAddon = ids.some(isAddon);
-  if ((!setGuide && !setPiccap && !(setAddon && addonsChanged)) || !lunaFn) return;
+  if ((!setGuide && ids.indexOf(IPTV_ONLY) === -1 && !setPiccap && !(setAddon && addonsChanged) && !(swapsChanged && ids.length)) || !lunaFn) return;
   // Home's app, for a guide that became available (webOS 4, Home off): put on the TV should it be missing.
   if (setGuide && on && guideChanged && homeGuideAppFn()) return homeGuidePrepareFn(function () { applyAny(said); });
   applyAny(said);
@@ -1985,7 +2158,7 @@ function withoutOurs(list) {
  * filter not in the chain, it is not put in. cb(ok).
  */
 function apply(cb) {
-  var map = readMap();
+  var map = activeMap();
   var home = readHome();
   var starting = readStarting();
   readChain(function (list) {
@@ -2025,7 +2198,7 @@ function apply(cb) {
       // LG's list of streaming buttons follows; a failure there is logged, and does not undo the filter.
       var withTable = function (ok2) {
         // Start evdev capture only once the old capture code is out of the chain.
-        if (ok2) followScreenshotKeys(readMap());
+        if (ok2) followScreenshotKeys(activeMap());
         applyFilterTable(function (okTable) {
           if (!okTable) console.log('remotekeys: LG\'s list of streaming buttons could not be set');
           cb(ok2);
@@ -3260,6 +3433,10 @@ function colorMediaTitles() {
 function mediaChoices() {
   var colorTitles = colorMediaTitles();
   var titles = {
+    up: msg('ctl.up', 'Up'),
+    down: msg('ctl.down', 'Down'),
+    left: msg('ctl.left', 'Left'),
+    right: msg('ctl.right', 'Right'),
     ok: msg('srv.remoteKeys.ok', 'OK'),
     play: msg('srv.remoteKeys.play', 'Play'),
     pause: msg('srv.remoteKeys.pause', 'Pause'),
@@ -3288,6 +3465,7 @@ function actionChoices() {
   if (piccapOn()) out.push({ id: PICCAP_TOGGLE, title: msg('srv.remoteKeys.piccap', 'Ambient light'), kind: 'action' });
   if (homeAssistantOn()) out.push({ id: HOME_ASSISTANT, title: msg('srv.remoteKeys.homeAssistant', 'Home Assistant'), kind: 'ha' });
   if (signalInfoFn()) out.push({ id: SIGNAL_INFO_ACTION, title: msg('srv.remoteKeys.signalInfoAction', 'LG signal info (VRR, HDMI)'), kind: 'action' });
+  if (homeGuideOn()) out.push({ id: IPTV_ONLY, title: msg('srv.remoteKeys.iptvOnly', 'Guide only in Glasshouse IPTV'), kind: 'action' });
   if (homeGuideOn()) out.push({ id: HOME_GUIDE, title: msg('srv.remoteKeys.homeGuide', 'Glasshouse IPTV guide'), kind: 'action' });
   if (haVoiceAvailableFn()) out.push({ id: HA_VOICE, title: msg('srv.remoteKeys.haVoice', 'Home Assistant voice'), kind: 'action' });
   return out;
@@ -3398,7 +3576,7 @@ function appChoices(apps) {
   var seen = {};
   return (apps || []).filter(function (a) {
     if (!a || !a.id || seen[a.id] || a.visible === false) return false;
-    if (a.id === LIVE_TV || a.id === HA_BAR || a.id === SETTINGS_BAR || a.id === IPTV_APP || /^com\.webos\.app\.(hdmi|container)/.test(a.id)) return false;
+    if (a.id === LIVE_TV || a.id === HA_BAR || a.id === SETTINGS_BAR || /^com\.webos\.app\.(hdmi|container)/.test(a.id)) return false;
     // An add-on is offered as one (addonChoices), which a revoked one is not.
     if (a.id.indexOf(ADDON_APP_PREFIX) === 0) return false;
     seen[a.id] = true;
@@ -3421,14 +3599,14 @@ function isSupported(cb) {
  * inChain }). A key's action is 'lg', 'nothing' or 'open' with the id and its
  * title; inChain says whether the compositor has the filter right now.
  */
-function getRemoteKeys(cb, snapshot) {
+function getRemoteKeys(cb, snapshot, forBackup) {
   if (!lunaFn) return cb({ ok: true, supported: false });
   offeredKeys(function (keys, kind) {
     if (!keys) return cb({ ok: true, supported: false });
     if (kind === 'native') return describeKeys(keys, false, cb, snapshot, true);
     readChain(function (list) {
       if (!list) return cb({ ok: true, supported: false });
-      describeKeys(keys, list.some(ours), cb, snapshot);
+      describeKeys(keys, list.some(ours), cb, snapshot, false, forBackup);
     });
   });
 }
@@ -3558,10 +3736,13 @@ function withDetectedRemotes(cb) {
   }
 }
 
-function describeKeys(keys, inChain, cb, snapshot, native) {
+function describeKeys(keys, inChain, cb, snapshot, native, forBackup) {
   switcherChoices(function (switchers) {
     listApps(lunaFn, snapshot, function (apps) {
-      var map = readMap(), holds = native ? {} : fittingHolds(readHolds(), map);
+      var pad = !native && !forBackup && numberPadOffered();
+      var on = pad && numberPadOn();
+      var map = on ? activeMap() : readMap();
+      var holds = native ? {} : fittingHolds(on ? activeHolds() : readHolds(), map);
       var guide = nativeChoices({ key: 'guide' }, native).concat(nativeChoices({ key: 'input' }, native));
       var loggedBar = loggedBarChoices({ key: 'ai' }, native);
       if (loggedBar.length && !guide.some(function (c) { return c.id === INPUT_BAR; })) guide = guide.concat(loggedBar);
@@ -3572,13 +3753,15 @@ function describeKeys(keys, inChain, cb, snapshot, native) {
       var media = native ? loggedActionChoices() : actionChoices().concat(mediaChoices(), captureChoices());
       var cc = country();
       titles[HOME_ASSISTANT] = msg('srv.remoteKeys.homeAssistant', 'Home Assistant');
+      titles[IPTV_ONLY] = msg('srv.remoteKeys.iptvOnly', 'Guide only in Glasshouse IPTV');
       titles[HOME_GUIDE] = msg('srv.remoteKeys.homeGuide', 'Glasshouse IPTV guide');
       titles[HA_VOICE] = msg('srv.remoteKeys.haVoice', 'Home Assistant voice');
       titles[INPUT_BAR] = msg('srv.remoteKeys.inputBar', 'Input bar');
       titles[PICCAP_TOGGLE] = msg('srv.remoteKeys.piccap', 'Ambient light');
       var addons = addonChoices();
       switchers.concat(inputs, actionChoices(), loggedActionChoices(), mediaChoices(), captureChoices(), homeChoices(false), barChoices(false), addons).forEach(function (c) { titles[c.id] = c.title; });
-      var out = keys.map(function (k) {
+      var swaps = native ? [] : pairedSwaps();
+      var out = keys.filter(function (k) { return !coveredBySwap(k, swaps, map, holds); }).map(function (k) {
         // A key set to an add-on since removed or revoked is left to LG (inEffect), and shows so.
         var set = Object.prototype.hasOwnProperty.call(map, k.key) && !(isAddon(map[k.key]) && !titles[map[k.key]]);
         var id = set ? map[k.key] : null;
@@ -3653,6 +3836,7 @@ function describeKeys(keys, inChain, cb, snapshot, native) {
             if (!native && usesHold(c.id)) c.pressOnly = true;
             return c;
           }),
+          numberPad: pad ? { on: on, assigned: on ? {} : numberPadAssignments(map, holds) } : null,
           native: !!native,
           inChain: inChain,
           remotes: {
@@ -3688,12 +3872,17 @@ function describeKeys(keys, inChain, cb, snapshot, native) {
  * LG's own values. hold: what holding the key does instead, where 'lg' takes the
  * hold away. cb({ ok, error }).
  */
-function setRemoteKey(key, action, id, cb, hold) {
+function setRemoteKey(key, action, id, cb, hold, source) {
   if (!lunaFn) return cb({ ok: false, error: 'no luna wrapper' });
   var def = keyByName(String(key || ''));
   offeredKeys(function (onTv, kind) {
     if (!def || !onTv || onTv.indexOf(def) === -1) {
       return cb({ ok: false, error: msg('srv.remoteKeys.badKey', 'This TV does not have that key') });
+    }
+    // A restore writes the same underlying choices that the backup read.
+    // The active map still covers them until navigation is switched off.
+    if (source !== 'backup' && NUMBER_PAD[def.key] && numberPadOn()) {
+      return cb({ ok: false, error: msg('apps.remoteKeys.numberPadLocked', 'Turn off navigation to change these keys.') });
     }
     setOfferedKey(def, action, String(id || '').trim(), kind, cb, hold === true);
   });
@@ -3746,6 +3935,7 @@ function setOfferedKey(def, action, id, kind, cb, hold) {
       }
       var allowed = switchers.concat(media, nativeChoices(def, kind !== 'filter'), loggedBarChoices(def, kind !== 'filter'), inputChoices(), homeChoices(kind !== 'filter'), barChoices(kind !== 'filter'), addonChoices(), appChoices(apps))
         .some(function (c) { return c.id === id; });
+      if (id === IPTV_ONLY && (kind !== 'filter' || def.key !== 'guide')) allowed = false;
       if (id === HOME_ASSISTANT && !reported(def.key)) {
         return cb({ ok: false, error: msg('srv.remoteKeys.notReported', 'Home Assistant does not receive this key\'s presses') });
       }
@@ -3827,13 +4017,13 @@ function resetKeys(cb) {
       dropSettingsBarIfUnused(opened.indexOf(SETTINGS_BAR) !== -1);
     }
     cb(r);
-  }, undefined, undefined, {});
+  }, undefined, undefined, {}, false);
 }
 
-function save(map, cb, home, starting, holds) {
+function save(map, cb, home, starting, holds, numberPad) {
   try {
     writeMap(map, home === undefined ? readHome() : home, starting === undefined ? readStarting() : starting,
-      undefined, undefined, undefined, undefined, undefined, undefined, holds);
+      undefined, undefined, undefined, undefined, undefined, undefined, holds, numberPad);
   } catch (e) {
     return cb({ ok: false, error: msg('srv.remoteKeys.saveFailed', 'Could not save the change: {error}', { error: e.message }) });
   }
@@ -3866,7 +4056,7 @@ function screenshotsChanged(on, cb) {
 
 // What a key is set to: undefined for LG's own, '' for nothing, or an id.
 function keyAction(name) {
-  var map = readMap();
+  var map = activeMap();
   return Object.prototype.hasOwnProperty.call(map, name) ? map[name] : undefined;
 }
 
@@ -3881,13 +4071,13 @@ function haVoiceKeyable() {
 
 // The keys set to Home Assistant voice, by name.
 function haVoiceKeys() {
-  var map = readMap();
+  var map = activeMap();
   return Object.keys(map).filter(function (k) { return map[k] === HA_VOICE; });
 }
 
 // Whether a key is set to Home Assistant voice where it can work.
 function haVoiceOn() {
-  var map = readMap();
+  var map = activeMap();
   return haVoiceAvailableFn() && Object.keys(map).some(function (k) { return map[k] === HA_VOICE; });
 }
 
@@ -3924,7 +4114,7 @@ var homeAdjustLastStep = { seq: 0, tile: null };
 function setHomeAdjust(on, cb, id) {
   cb = cb || function () {};
   on = on === true;
-  var map = readMap();
+  var map = activeMap();
   // Only a Brightness key on a channel key has anything to hand over.
   if (on && !(isBrightnessAction(map.channelup) || isBrightnessAction(map.channeldown))) on = false;
   homeAdjustId = on && typeof id === 'string' ? id : '';
@@ -4260,6 +4450,7 @@ module.exports = {
   hasCustomKeys: function () { return idsInUse().length > 0; },
   dropInputBar: dropInputBar,
   availabilityChanged: availabilityChanged,
+  pressSwapped: pressSwapped,
   getRemoteKeys: getRemoteKeys,
   keyTitles: keyTitles,
   startColorButtons: startColorButtons,
@@ -4269,6 +4460,7 @@ module.exports = {
   handleChannelButton: handleChannelButton,
   isSupported: isSupported,
   setRemoteKey: setRemoteKey,
+  setNumberPad: setNumberPad,
   resetKeys: resetKeys,
   getVolumeSettings: getVolumeSettings,
   setHome: setHome,
@@ -4292,6 +4484,7 @@ module.exports = {
   setFrameCounter: setFrameCounter,
   volumeDisplayOn: volumeDisplayOn,
   surfaceToneChanged: surfaceToneChanged,
+  inputBarPressChanged: inputBarPressChanged,
   speakerBarOn: speakerBarOn,
   speakerOverlayOn: speakerOverlayOn,
   speakerBarWanted: speakerBarWanted,

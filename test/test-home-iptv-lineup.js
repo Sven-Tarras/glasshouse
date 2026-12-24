@@ -43,9 +43,9 @@ function home(keys) {
   var win = {
     TVWebHomeIptv: { create: function (deps) {
       x.deps = deps;
-      return { state: stream, lease: noop, open: noop, releaseMse: noop, streamEvent: noop, release: noop, tracks: {},
+      return { state: stream, lease: noop, open: noop, releaseMse: noop, streamEvent: noop, release: noop, tracks: function () { return x.tracks || { audio: [], text: [] }; },
         play: function (it, muted, onState) { stream.item = it; stream.onState = onState; x.played.push(it.key); },
-        stop: function () { stream.item = null; } };
+        holdTuner: function () { return false; }, stop: function () { stream.item = null; } };
     }, bufferedAhead: function () { return 0; }, createCushionMemo: function () { return {}; } },
     localStorage: { getItem: function () { return null; }, setItem: noop, removeItem: noop }, addEventListener: noop,
     // What Home loads before the module: the name helpers, and the channel finder, not needed here.
@@ -68,7 +68,7 @@ function home(keys) {
   h.items = function () { return []; };
   h.toast = function (s) { x.toasts.push(s); };
   h.layout = function () { return { rows: [], off: [] }; };
-  h.data = function () { return { iptv: [], iptvStatus: { lineup: 1, lineupRevision: x.catalogue || 1 } }; };
+  h.data = function () { return { iptv: [], iptvStatus: { lineup: 1, lineupRevision: x.catalogue || 1, tunerHere: true } }; };
   h.rowOff = function () { return true; };
   h.postJson = noop;
   h.getJson = function (url, cb) {
@@ -90,7 +90,9 @@ function home(keys) {
   x.on = function () { return x.api.player.items[x.api.player.idx].key; };
   x.fail = function () { stream.onState('failed', 'no-stream'); };
   x.message = function () { return els.pmsg.innerHTML; };
+  x.said = function () { return els.pmsg && els.pmsg.className === 'show' ? els.pmsg.innerHTML : ''; };
   x.stream = stream;
+  x.panel = function () { return els.clItems.innerHTML; };
   return x;
 }
 
@@ -269,6 +271,116 @@ function home(keys) {
     ['13th Street|Sat HD', '13th Street|Web 1080p HD', 'RTL|Low bit', 'X|Mobil']);
   assert.strictEqual(names.tidyName('Y (Test)').name, 'Y (Test)');
   console.log('  ✓ quality marks in brackets are read as marks');
+})();
+
+(function () {
+  var x = home(['a', 'b']);
+  x.open('a');
+  x.run(2900);
+  assert.strictEqual(x.said(), '', 'nothing over the picture while a channel starts');
+  x.run(3000);
+  assert.ok(/Connecting to/.test(x.said()), 'said once it takes longer');
+  x.stream.onState('playing');
+  assert.strictEqual(x.said(), '');
+  var y = home(['a', 'b']);
+  y.open('a');
+  y.stream.onState('playing');
+  y.run(3000);
+  assert.strictEqual(y.said(), '', 'a channel that started in time never says it');
+  var z = home(['a', 'b']);
+  z.open('a');
+  z.fail();
+  z.run(3000);
+  assert.ok(/isn.t playing/.test(z.said()), 'a failure is not covered by it');
+  // A satellite channel, changed to from an internet one still starting.
+  var w = home(['a', 'b']);
+  w.lineup.channels[1].tuner = 'satellite';
+  w.lineup.revision = w.revision = 2;
+  w.open('a');
+  w.lease();
+  w.run(1000);
+  w.key('chUp');
+  w.run(1000);
+  assert.strictEqual(w.stream.item.key, 'b', 'plays here');
+  w.run(60000);
+  assert.strictEqual(w.said(), '', 'never for the TV\u2019s own channels');
+  console.log('  \u2713 Connecting to shows only when a channel is slow to start');
+})();
+
+// The names in the panel, and what each row is set to.
+function menu(x) {
+  x.api.openPlayerMenu();
+  return x.panel().split('<div class="cl').slice(1).map(function (row) {
+    var name = /class="nm">([^<]*)/.exec(row), value = /class="v">([^<]*)/.exec(row);
+    return name[1] + (value ? ': ' + value[1] : '');
+  });
+}
+
+(function () {
+  var tracks = { audio: [{ lang: 'eng', on: true }, { lang: 'cym' }], text: [{ lang: 'eng' }] };
+  var x = home(['a', 'b']);
+  x.tracks = tracks;
+  x.open('a');
+  assert.deepEqual(menu(x), ['Channel list'], 'no tracks before it plays, and no channel to go back to');
+  x.key('back');
+  x.stream.playing = true;
+  assert.deepEqual(menu(x), ['Channel list', 'Sound: ENG', 'Subtitles: Off']);
+  // Left closes the menu, and comes back to it from a list it opened; Right opens one.
+  x.key('down');
+  x.key('right');
+  assert.ok(/CYM/.test(x.panel()));
+  x.key('left');
+  assert.ok(/Subtitles/.test(x.panel()) && x.api.player.list);
+  x.key('left');
+  assert.strictEqual(x.api.player.list, false);
+
+  var y = home(['a', 'r']);
+  y.lineup.channels[1].radio = true;
+  y.lineup.revision = y.revision = 2;
+  y.open('a');
+  y.lease();
+  y.key('chUp');
+  y.run(1000);
+  y.stream.playing = true;
+  y.tracks = { audio: [{ lang: 'eng', on: true }], text: [] };
+  assert.strictEqual(y.on(), 'r');
+  assert.deepEqual(menu(y), ['Previous channel', 'Channel list'], 'a radio station');
+  console.log('  \u2713 the player\u2019s menu has only what the channel has');
+})();
+
+(function () {
+  // Two sections, a and b in the first, c in the second.
+  var x = home(['a', 'b', 'c']);
+  x.lineup.sections.push({ id: 's2', name: 'S2', kind: 'pick' });
+  x.lineup.channels[2].sid = 's2';
+  x.lineup.revision = x.revision = 2;
+  x.open('b');
+  x.lease();
+  var p = x.api.player;
+  function at() { return !p.list ? 'closed' : p.pick || (p.pickGroup ? 'groups ' + p.gcol : p.group + '/' + p.lcol); }
+  function press(keys) { return keys.split(' ').map(function (k) { x.key(k); return at(); }); }
+  assert.deepEqual(press('left right right left left'), ['0/1', '1/0', '0/1', '1/0', '0/1'], 'Left and Right go round the groups');
+  assert.deepEqual(press('chUp chDown back'), ['1/0', '0/1', 'closed']);
+  x.run(5000);
+  x.key('left');
+  x.run(29000);
+  assert.strictEqual(at(), '0/1', 'still open short of 30 seconds');
+  x.run(30000);
+  assert.strictEqual(at(), 'closed');
+  // Groups, from the menu: Back from a group's channels is to the groups, Left to the menu.
+  assert.deepEqual(menu(x), ['Channel list', 'Groups']);
+  assert.deepEqual(press('down ok down ok back left'), ['menu', 'groups 0', 'groups 1', '1/0', 'groups 1', 'menu']);
+  assert.deepEqual(press('down ok back'), ['menu', 'groups 0', 'closed']);
+  console.log('  \u2713 Left and Right go through the groups, and Back returns to the list of them');
+
+  // One group: nothing to go through, so Right still closes the list.
+  var y = home(['a', 'b']);
+  y.open('a');
+  y.key('left');
+  y.key('left');
+  assert.strictEqual(y.api.player.list, true);
+  y.key('right');
+  assert.strictEqual(y.api.player.list, false);
 })();
 
 console.log('ALL test-home-iptv-lineup.js assertions passed!\n');

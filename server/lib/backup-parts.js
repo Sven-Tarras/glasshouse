@@ -289,7 +289,7 @@ var PARTS = [
         var out = {};
         (r.keys || []).forEach(function (k) { out[k.key] = k.action === 'lg' ? null : k.action === 'nothing' ? '' : k.id; });
         cb(out);
-      });
+      }, null, true); // Save the owner's choices beneath the navigation preset.
     },
     merge: function (v, current) {
       var out = {};
@@ -306,7 +306,7 @@ var PARTS = [
         remoteKeys.setRemoteKey(keys[i], to === null ? 'lg' : to === '' ? 'nothing' : 'open', to || '', function (r) {
           if (!r || !r.ok) failed.push(keys[i]);
           next(i + 1);
-        });
+        }, false, 'backup');
       })(0);
     }
   },
@@ -323,7 +323,7 @@ var PARTS = [
         var out = {}, any = false;
         ((r && r.supported && r.keys) || []).forEach(function (k) { if (k.hold) { out[k.key] = k.hold.id || null; any = true; } });
         cb(any ? out : undefined);
-      });
+      }, null, true); // Save the owner's choices beneath the navigation preset.
     },
     merge: function (v, current) {
       var out = {};
@@ -339,7 +339,7 @@ var PARTS = [
         remoteKeys.setRemoteKey(keys[i], to ? 'open' : 'lg', to || '', function (r) {
           if (!r || !r.ok) failed.push(keys[i]);
           next(i + 1);
-        }, true);
+        }, true, 'backup');
       })(0);
     }
   },
@@ -561,6 +561,7 @@ var NOT_CARRIED = {
   // An On or Off Timer wakes or switches off the TV it was set on.
   powerTimer: 'choose',
   blockTvUpdates: 'choose',
+  stopTvUpdater: 'experimental',
   appAutoUpdate: 'choose',
   // Rewrites LG's app list and restarts its app manager; Glasshouse Home's own hiding is in the layout.
   tileHiding: 'choose',
@@ -568,13 +569,13 @@ var NOT_CARRIED = {
   plainNoSignal: 'choose',
   // Screen saver entity slots and colors can be chosen per TV.
   screensaverEntities: 'choose', screensaverColor: 'choose',
-  setTileHidingAllowed: 'experimental', setWebos10ScreensaversAllowed: 'experimental', setInputBarAllowed: 'experimental', setPointerEnabled: 'experimental', setLunaViaPalmbus: 'experimental', btStandby: 'experimental', setPointerSettings: 'experimental',
+  setTileHidingAllowed: 'experimental', setWebos10ScreensaversAllowed: 'experimental', setInputBarAllowed: 'experimental', setPointerEnabled: 'experimental', setLunaViaPalmbus: 'experimental', btStandby: 'experimental', usbPower: 'experimental', usbSockets: 'experimental', setPointerSettings: 'experimental',
   setNetworkDebuggerAllowed: 'access', setDashboardPort: 'access',
   setDeviceName: 'tvName',
   // config.json's, in backup.js's GLASSHOUSE.
   // The adBlock part's control under its other names.
   adblock: 'carried', toggleAdBlock: 'carried',
-  updateAutoCheck: 'carried', updateAskOnTv: 'carried', closeInputBanner: 'carried', hideInputBanner: 'carried', setPrometheusEnabled: 'carried', setNtpServer: 'carried', setNtpEnabled: 'carried',
+  updateAutoCheck: 'carried', updateAskOnTv: 'carried', closeInputBanner: 'carried', hideInputBanner: 'carried', closeInputApps: 'carried', setPrometheusEnabled: 'carried', setNtpServer: 'carried', setNtpEnabled: 'carried',
   setHistoryEnabled: 'carried', setBackupDaily: 'carried', setScreenGlowAllowed: 'carried', setPageBrowser: 'carried',
   // One of lgsettings.js's rows: carried by its section.
   lgSetting: 'carried'
