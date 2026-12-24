@@ -242,6 +242,20 @@ function home(keys) {
 
 (function () {
   var x = home(['a']);
+  var spelt = ['DE: RTL HD', 'DE: RTL HD (HEVC)', 'DE: RTL UHD', 'DE: RTL 4K', 'Sky Sport Bundesliga UHD', 'Sky Sport Bundesliga HD'];
+  x.set(spelt.map(function (n, i) { return 'u' + i; }), 2);
+  spelt.forEach(function (n, i) { x.lineup.channels[i].name = n; });
+  x.api.loadLineup(2);
+  assert.deepEqual(x.api.lineupItems().map(function (c) { return c.key + ' ' + c.name; }),
+    ['u3 RTL', 'u2 RTL UHD', 'u4 Sky Sport Bundesliga UHD', 'u5 Sky Sport Bundesliga'], 'a 4K copy is a copy, a UHD channel is not');
+  x.open('u3');
+  x.fail();
+  assert.notStrictEqual(x.on(), 'u2', 'RTL does not give way to RTL UHD');
+  console.log('  \u2713 a UHD channel is one of its own');
+})();
+
+(function () {
+  var x = home(['a']);
   var spelt = ['Sky Sport 2 HD (Web 1080p)', 'Sky Sport 2 (Mobil)', 'Sky Sport 2 HD (Kabel)', 'Sky Sport 2 HD (720p)', 'Sky Sport 2 HD (Sat)',
     'Sky Sport 2 HD', 'Sky Sport 2 FHD (Sat)', 'Sky Sport 2 (Web 720p)'];
   x.set(['a', 'web1080', 'mobil', 'kabel', '720', 'sat', 'hd', 'fhd', 'web720'], 2);

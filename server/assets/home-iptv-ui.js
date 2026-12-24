@@ -737,10 +737,14 @@
     var GUIDE_CHANNEL = /(^|[^a-z0-9\u00e4\u00f6\u00fc])(guide|program|epg|\u00fcbersicht|uebersicht|schedule)/i;
     var EVENT_CHANNEL = /(^|[^a-z0-9])events?\s*#?\s*\d/i;
     var EVENT_GROUP = /(^|[^a-z0-9])(dyn(?![a-z0-9])|dazn(?![a-z0-9]).*(event|backup))/i;
+    // "RTL UHD" is a channel of its own, on air only for the odd programme, not a sharper copy of RTL. "4K" is a copy's quality.
+    var UHD_CHANNEL = /(^|[^a-z0-9])uhd(?![a-z0-9])/i;
+    function isUhd(it) { return UHD_CHANNEL.test((it.name || '') + ' ' + (it.tags || []).join(' ')); }
     function variantKeyOf(it) {
       if (GUIDE_CHANNEL.test(it.name || '')) return 'guide ' + it.id;
       var ownGroup = EVENT_CHANNEL.test(it.name || '') || EVENT_GROUP.test(it.group || '');
       var section = ownGroup ? 'event ' + (it.group || '') + ' ' : '';
+      if (isUhd(it)) section += 'uhd ';
       return section + String(it.name || '').toLowerCase()
         .replace(/(\S)\+(?=\s+tv\b)/g, '$1')
         .replace(/\bserien\b/g, 'serie')
@@ -761,6 +765,8 @@
       var byKey = {}, order = [], keyOf = {}, out = [], sectionsOf = {};
       all.filter(playable).forEach(function (it) {
         var k = variantKeyOf(it);
+        // Its mark went to its tags with the others' (tidyItem): back in the name, which tells it from RTL's.
+        if (isUhd(it) && !UHD_CHANNEL.test(it.name)) it.name += ' UHD';
         if (!byKey[k]) { byKey[k] = []; order.push(k); sectionsOf[k] = []; }
         byKey[k].push(it);
         keyOf[it.id] = k;
