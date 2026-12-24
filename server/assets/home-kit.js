@@ -111,6 +111,9 @@
     document.head.appendChild(s);
   }
 
+  // As it was on the last page (pointer-off.js), until the first heartbeat says.
+  try { if (window.localStorage.getItem('gh-pointer-off') === '1') setPointer(true); } catch (e) {}
+
   function setCovered(now) {
     if (now === covered) return;
     covered = now;

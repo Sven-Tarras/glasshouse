@@ -3152,12 +3152,14 @@ async function visitPointerOff(browser, base, problems) {
     await page.route('**/api/home/beat', r => r.fulfill({ json: { ok: true, front: true, pointerOff } }));
     await page.route('**/home/wheel', r => r.abort());
     await page.route('**/launcher-test/', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><head><script src="/assets/home-kit.js"></script></head>' +
-      '<body><div id="tile" style="width:300px;height:300px">x</div><script>window.seen = [];' +
+      '<body><div id="tile" style="width:300px;height:300px;cursor:pointer">x</div><script>window.seen = [];' +
       '["mouseenter", "mousemove", "click"].forEach(n => document.getElementById("tile").addEventListener(n, () => seen.push(n)));' +
       'document.addEventListener("keydown", e => seen.push("key " + e.keyCode));</script></body>' }));
     await page.goto(base + '/launcher-test/');
     await page.waitForFunction(() => window.cursors.length);
-    if (await page.evaluate(() => window.cursors.join()) !== 'blank') fail('the launcher kept its cursor');
+    const allBlank = () => page.evaluate(() => window.cursors.every(c => c === 'blank'));
+    if (!await allBlank()) fail('the launcher kept its cursor');
+    if (await page.evaluate(() => getComputedStyle(document.getElementById('tile')).cursor) !== 'none') fail('a tile puts its own cursor back');
     await page.mouse.move(400, 400);
     await page.mouse.move(100, 100);
     await page.mouse.click(100, 100);
@@ -3168,8 +3170,15 @@ async function visitPointerOff(browser, base, problems) {
     await page.mouse.click(100, 100);
     seen = await page.evaluate(() => window.seen.join());
     if (seen !== 'key 13,key 13') fail('OK and its click were not one press: ' + seen);
-    await page.evaluate(() => document.dispatchEvent(new CustomEvent('cursorStateChange', { detail: { visibility: true } })));
-    if (await page.evaluate(() => window.cursors.join()) !== 'blank,blank') fail('the cursor came back with a turn of the remote');
+    // Asked for again whenever something may have put the cursor back.
+    const askedAgain = async (what, how) => {
+      const had = await page.evaluate(() => window.cursors.length);
+      await how();
+      if (!await waitUntil(page, () => page.evaluate(n => window.cursors.length > n, had)) || !await allBlank()) fail('the cursor came back with ' + what);
+    };
+    await askedAgain('a turn of the remote', () => page.evaluate(() => document.dispatchEvent(new CustomEvent('cursorStateChange', { detail: { visibility: true } }))));
+    await askedAgain('the remote moving', () => page.mouse.move(200, 150));
+    await askedAgain('the page in front again', () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))));
     pointerOff = false;
     await page.waitForFunction(() => window.cursors[window.cursors.length - 1] === 'default', null, { timeout: 8000 });
     await page.mouse.click(120, 120);
@@ -3177,8 +3186,16 @@ async function visitPointerOff(browser, base, problems) {
 
     pointerOff = true;
     await page.route('**/api/iptv/vod?*', r => r.fulfill({ json: { ok: true, state: 'none' } }));
+    const hidden = () => page.evaluate(() => window.cursors.length > 0 && window.cursors.every(c => c === 'blank'));
     await page.goto(base + '/assets/vod.html');
-    if (!await waitUntil(page, () => page.evaluate(() => window.cursors.join() === 'blank'))) fail('the film page kept its cursor');
+    if (!await waitUntil(page, hidden)) fail('the film page kept its cursor');
+    // The next page hides it before its first heartbeat is answered.
+    await page.unroute('**/api/home/beat');
+    await page.route('**/api/home/beat', () => {});
+    for (const next of ['/assets/vod.html', '/launcher-test/']) {
+      await page.goto(base + next);
+      if (!await waitUntil(page, hidden)) fail(next + ' showed the cursor until its first heartbeat');
+    }
   } finally { await page.close(); }
 }
 

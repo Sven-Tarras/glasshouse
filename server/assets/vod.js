@@ -1084,6 +1084,8 @@
   window.addEventListener('resize', fit);
 
   fit();
+  // As it was on the last page, until the first heartbeat says.
+  if (/** @type {any} */ (window).TVWebPointer.kept()) /** @type {any} */ (window).TVWebPointer.set(true);
   beat();
   loadOverview();
   /** @type {any} */ (window).TVWebFilms = { state: function () { return { view: view, row: at.row, rows: list(), search: !!search, menu: menu, play: play, series: series, following: following }; } };
