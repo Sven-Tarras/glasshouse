@@ -1056,6 +1056,7 @@
     post('/api/home/beat', { iptvApp: true, iptv: view === 'player', focused: document.hasFocus(), visible: document.visibilityState || '' }, function (r) {
       setTimeout(beat, BEAT_MS);
       if (!r || !r.ok) return;
+      /** @type {any} */ (window).TVWebPointer.set(!!r.pointerOff);
       if (r.front) seenFront = true;
       if (r.covered && !r.saver && (seenFront || Date.now() - opened > FRONT_WAIT_MS)) leave();
     });

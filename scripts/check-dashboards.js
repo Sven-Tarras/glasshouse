@@ -3134,6 +3134,54 @@ async function visitHomeScrolling(browser, base, problems) {
   } finally { await page.close(); }
 }
 
+/*
+ * The Magic Remote's pointer off (assets/pointer-off.js), on an uploaded
+ * launcher and the film page: the cursor hidden, the remote moving nothing,
+ * a click the OK key once, and all of it back with the pointer on.
+ */
+async function visitPointerOff(browser, base, problems) {
+  const fail = m => problems.push('Pointer off: ' + m);
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  page.on('pageerror', e => fail(e.message));
+  let pointerOff = true;
+  try {
+    await page.addInitScript(() => {
+      window.cursors = [];
+      window.PalmSystem = { launchParams: '{}', setCursor: c => window.cursors.push(c) };
+    });
+    await page.route('**/api/home/beat', r => r.fulfill({ json: { ok: true, front: true, pointerOff } }));
+    await page.route('**/home/wheel', r => r.abort());
+    await page.route('**/launcher-test/', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><head><script src="/assets/home-kit.js"></script></head>' +
+      '<body><div id="tile" style="width:300px;height:300px">x</div><script>window.seen = [];' +
+      '["mouseenter", "mousemove", "click"].forEach(n => document.getElementById("tile").addEventListener(n, () => seen.push(n)));' +
+      'document.addEventListener("keydown", e => seen.push("key " + e.keyCode));</script></body>' }));
+    await page.goto(base + '/launcher-test/');
+    await page.waitForFunction(() => window.cursors.length);
+    if (await page.evaluate(() => window.cursors.join()) !== 'blank') fail('the launcher kept its cursor');
+    await page.mouse.move(400, 400);
+    await page.mouse.move(100, 100);
+    await page.mouse.click(100, 100);
+    let seen = await page.evaluate(() => window.seen.join());
+    if (seen !== 'key 13') fail('the launcher heard ' + seen);
+    await page.waitForTimeout(450);
+    await page.keyboard.press('Enter');
+    await page.mouse.click(100, 100);
+    seen = await page.evaluate(() => window.seen.join());
+    if (seen !== 'key 13,key 13') fail('OK and its click were not one press: ' + seen);
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('cursorStateChange', { detail: { visibility: true } })));
+    if (await page.evaluate(() => window.cursors.join()) !== 'blank,blank') fail('the cursor came back with a turn of the remote');
+    pointerOff = false;
+    await page.waitForFunction(() => window.cursors[window.cursors.length - 1] === 'default', null, { timeout: 8000 });
+    await page.mouse.click(120, 120);
+    if (!/click$/.test(await page.evaluate(() => window.seen.join()))) fail('the pointer did not come back once on');
+
+    pointerOff = true;
+    await page.route('**/api/iptv/vod?*', r => r.fulfill({ json: { ok: true, state: 'none' } }));
+    await page.goto(base + '/assets/vod.html');
+    if (!await waitUntil(page, () => page.evaluate(() => window.cursors.join() === 'blank'))) fail('the film page kept its cursor');
+  } finally { await page.close(); }
+}
+
 async function visitMinimalWheel(browser, base, problems) {
   const page = await browser.newPage();
   try {
@@ -8982,7 +9030,7 @@ function groups(web, tv) {
     { job: 'home', tabs: [], visits: [visitHomeArrangement, visitHomeVisibility, visitHomeColours, visitHomeInputsEditor, visitHomeEditor,
       visitHomeRecentsHidden, visitHomeSaverWake, visitHomePulseRests, visitHomeNewsRests, visitHomeUploads, visitHomeShuffle, visitHomeLauncher, visitHomeReadiness, visitAudioOverride, visitAudioPollStill, visitHomeRecents, visitHomeBackLeaves, visitHomeGuide,
       visitHomeFadeAndInputs, visitHomeReturnOnce, visitHomeLoadedAhead, visitDragOrder] },
-    { job: 'home', tabs: [], visits: [visitHomeInternetTv, visitIptvChannels, visitSameChannel, visitIptvFirstRun, visitIptvOpenLast, visitTvChannels, visitTvGuideTile, visitFilms, visitSeries] },
+    { job: 'home', tabs: [], visits: [visitHomeInternetTv, visitIptvChannels, visitSameChannel, visitIptvFirstRun, visitIptvOpenLast, visitTvChannels, visitTvGuideTile, visitFilms, visitSeries, visitPointerOff] },
     /*
      * Scrolling and motion read the row's place frame by frame, and missed
      * frames with the other groups sharing CI's four cores: 3 of 15 runs

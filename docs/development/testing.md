@@ -1015,7 +1015,8 @@ the channels alone; and its series, with their episodes in order and the next
 one up once an episode is finished, favourites kept up to date, series new to
 the provider told from those with a new episode, and an older version's list
 read again. `visitFilms` and `visitSeries` in `scripts/check-dashboards.js` drive the
-film and series pages with the remote's keys and a stand-in player.
+film and series pages with the remote's keys and a stand-in player, and `visitPointerOff`
+checks the Magic Remote's pointer switched off there and on an uploaded launcher.
 
 `test-iptv-reminders.js` checks reminders for IPTV programmes: set
 once, one already started or malformed refused, kept 0600 over a restart,

@@ -84,7 +84,9 @@ It reads code, not what the code does, so some things only a TV shows:
 - **The screen:** lay it out in `vh` and `vw`, or percentages, so that it fills
   the TV's screen as Glasshouse Home does, on a 4K panel or not.
 - **The remote:** every TV has the arrow keys, OK and Back; not every TV has a
-  Magic Remote's pointer, so nothing should need it.
+  Magic Remote's pointer, so nothing should need it. With **Magic Remote
+  pointer** off on the Home tab, Glasshouse hides it on the launcher too: the
+  page gets no mouse events, and a click arrives as the OK key (13).
 - **Memory:** a webOS 4 TV has far less than a newer one to share among the
   apps, and the launcher stays open behind every app.
 

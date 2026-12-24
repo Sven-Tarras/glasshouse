@@ -96,6 +96,21 @@
     if (!wheelStream || wheelStream.readyState !== 1) wheelStep(e.deltaY !== undefined ? e.deltaY : -e.wheelDelta);
   });
 
+  // The Home tab's Magic Remote pointer off: its script (pointer-off.js) comes the first time it is.
+  var pointerOff = false, pointerAsked = false;
+  function setPointer(off) {
+    var tv = /** @type {any} */ (window);
+    pointerOff = off;
+    if (tv.TVWebPointer) return tv.TVWebPointer.set(off);
+    if (!off || pointerAsked) return;
+    pointerAsked = true;
+    var s = document.createElement('script');
+    s.src = '/assets/pointer-off.js';
+    s.onload = function () { if (tv.TVWebPointer) tv.TVWebPointer.set(pointerOff); };
+    s.onerror = function () { pointerAsked = false; };
+    document.head.appendChild(s);
+  }
+
   function setCovered(now) {
     if (now === covered) return;
     covered = now;
@@ -163,6 +178,7 @@
       else if (r.build && r.build !== build) return location.reload();
       if (r.standalone && r.enabled === false) return window.close();
       wheelDirection = r.wheelDirection || 'horizontal';
+      setPointer(!!r.pointerOff);
       setCovered(!!r.covered);
       // Apps installed or removed, a device named over HDMI-CEC, channels retuned.
       if (lists !== null && r.layoutVersion !== lists) {
