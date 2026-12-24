@@ -668,9 +668,9 @@ function renderHome() {
     wakeSel.disabled = !homeWritable();
   }
   // Fading, as Picture details.
-  [['home-fade', 'fade'], ['home-rows-bottom', 'rowsBottom'], ['home-center-rows', 'centerRows']].forEach(([id, field]) => {
+  [['home-fade', 'fade'], ['home-rows-bottom', 'rowsBottom'], ['home-center-rows', 'centerRows'], ['home-search-top', 'searchTop']].forEach(([id, field]) => {
     const row = q(id + '-row');
-    if (row) row.hidden = !st.supported.ok;
+    if (row) row.hidden = !st.supported.ok || (field === 'searchTop' && !(st.layout && st.layout.search === true));
     const btn = q(id);
     if (!btn) return;
     const on = !!st.layout && st.layout[field] === true;
@@ -2324,7 +2324,7 @@ function homeShow(key) {
   homeSaveLayout({ [key]: homeLayout[key] === false });
 }
 
-const HOME_OPT_IN = [['appCards', 'home-app-cards'], ['focusPulse', 'home-focus-pulse']];
+const HOME_OPT_IN = [['appCards', 'home-app-cards'], ['appIconFill', 'home-app-icon-fill'], ['focusPulse', 'home-focus-pulse']];
 function homeOptIn(key) {
   homeSaveLayout({ [key]: homeLayout[key] !== true });
 }
@@ -2612,6 +2612,10 @@ async function homeNavSoundRemove() {
 
 function homeSearch() {
   homeSaveLayout({ search: homeLayout.search !== true });
+}
+
+function homeSearchTop() {
+  homeSaveLayout({ searchTop: homeLayout.searchTop !== true });
 }
 
 let homeJellyfinBusy = false;

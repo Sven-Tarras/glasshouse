@@ -5278,6 +5278,24 @@ step('snow is off until In December, When it snows or Always is chosen, and save
   });
 });
 
+step('Search is left of the rows until put at the top, which is saved', function (done) {
+  start(null);
+  assert.strictEqual(home.layout().searchTop, false);
+  home.setLayout({ searchTop: true }, function (r) {
+    assert.strictEqual(r.layout.searchTop, true);
+    assert.strictEqual(r.layout.search, false, 'it does not switch Search on');
+    var saved = home.normalise(JSON.parse(fs.readFileSync(path.join(dir, 'home.json'), 'utf8')));
+    assert.strictEqual(saved.searchTop, true);
+    home.setLayout({ searchTop: 'left' }, function (r2) {
+      assert.strictEqual(r2.layout.searchTop, true, 'only true or false changes it');
+      home.setLayout({ search: true }, function (r3) {
+        assert.strictEqual(r3.layout.searchTop, true, 'kept by a save that does not name it');
+        done();
+      });
+    });
+  });
+});
+
 step('the rows are centred only when switched on, and saved', function (done) {
   start(null);
   assert.strictEqual(home.layout().centerRows, false);
@@ -6732,6 +6750,8 @@ step('an input shows the owner\'s own picture, on its port\'s tile whichever ID 
   fs.mkdirSync(icons);
   fs.writeFileSync(path.join(icons, 'tile-input.hdmi1.xbox.png'), 'png');
   fs.writeFileSync(path.join(icons, 'tile-input.hdmi2.playstation-5.png'), 'png');
+  fs.writeFileSync(path.join(icons, 'tile-input.tv.png'), 'png');
+  tv.channels = ['c1'];
   // Node 0.10 reads the folder's time in whole seconds: one of its own, so the next step's folder is read afresh.
   fs.utimesSync(icons, 1e9, 1e9);
   home.catalogue(function (c) {
@@ -6740,6 +6760,7 @@ step('an input shows the owner\'s own picture, on its port\'s tile whichever ID 
     assert.strictEqual(by.hdmi1, '/api/home/card-icon?name=tile-input.hdmi1.xbox', 'set while its device was listed');
     assert.strictEqual(by['hdmi2:playstation-5'], '/api/home/card-icon?name=tile-input.hdmi2.playstation-5');
     assert.strictEqual(by['hdmi2:stereo-70s'], '', 'the receiver on the same port keeps its icon');
+    assert.strictEqual(by.tv, '/api/home/card-icon?name=tile-input.tv', 'the Live TV tile');
     done();
   });
 });
@@ -6773,10 +6794,11 @@ step('apps take card icons from the folder by title, or the one chosen, and the 
     assert.strictEqual(by.netflix, '/api/home/card-icon?name=netflix', 'by its title');
     assert.strictEqual(by['cdp-30'], '/api/home/card-icon?name=plex', 'by its title, not its id');
     assert.strictEqual(by['youtube.leanback.v4'], null, 'none where no name fits');
-    home.setLayout({ appCards: true, focusPulse: true, navSound: 'yes', appIcons: { 'youtube.leanback.v4': 'youtube_music', netflix: 'Bad Name' } }, function (r) {
+    home.setLayout({ appCards: true, appIconFill: true, focusPulse: true, navSound: 'yes', appIcons: { 'youtube.leanback.v4': 'youtube_music', netflix: 'Bad Name' } }, function (r) {
       assert.ok(r.ok, r.error);
       assert.strictEqual(r.layout.appCards, true);
       assert.strictEqual(r.layout.focusPulse, true);
+      assert.strictEqual(r.layout.appIconFill, true);
       assert.strictEqual(r.layout.navSound, 'off', 'only a sound Home has');
       assert.strictEqual(r.layout.pointerSound, 'off', 'the pointer follows the keys until chosen');
       assert.strictEqual(fs.existsSync(home.navSoundFile('click').path), true, 'the click ships with Glasshouse');

@@ -864,6 +864,8 @@ function defaults() {
     view: 'standard',
     // Search on the view (lib/home-search): off by default, so nothing typed reaches LG unless switched on.
     search: false,
+    // Search as a bar at the top in the middle, rather than left of the rows.
+    searchTop: false,
     // The Recommended row (lib/home-recommended): off by default, as its
     // pictures come from the apps' own servers.
     recommended: false,
@@ -898,6 +900,8 @@ function defaults() {
     // rather than square icons, the card in focus pulsing, and a click as
     // focus moves: each off until switched on.
     appCards: false,
+    // The square icons edge to edge in their tiles.
+    appIconFill: false,
     focusPulse: false,
     // The sound as focus moves: off, click, rollover or own (lib navSoundFile).
     navSound: 'off',
@@ -1050,6 +1054,7 @@ function normalise(raw) {
   d.animLight = HEX_COLOUR.test(raw.animLight) ? String(raw.animLight).toLowerCase() : d.animLight;
   d.wallShuffleMinutes = SHUFFLE_MINUTES.indexOf(raw.wallShuffleMinutes) !== -1 ? raw.wallShuffleMinutes : d.wallShuffleMinutes;
   d.search = raw.search === true;
+  d.searchTop = raw.searchTop === true;
   d.recommended = raw.recommended === true;
   d.haRow = raw.haRow === true;
   d.haBarInHomeBar = raw.haBarInHomeBar === true;
@@ -1074,6 +1079,7 @@ function normalise(raw) {
   d.deviceNames = validDeviceNames(raw.deviceNames);
   d.appNames = validAppNames(raw.appNames);
   d.appCards = raw.appCards === true;
+  d.appIconFill = raw.appIconFill === true;
   d.focusPulse = raw.focusPulse === true;
   // true, from before there was a choice, is the click.
   d.navSound = NAV_SOUNDS.indexOf(raw.navSound) !== -1 ? raw.navSound : raw.navSound === true ? 'click' : 'off';
@@ -1357,6 +1363,7 @@ function setLayout(body, cb) {
     animLight: body.animLight !== undefined ? body.animLight : c.animLight,
     wallShuffleMinutes: body.wallShuffleMinutes !== undefined ? body.wallShuffleMinutes : c.wallShuffleMinutes,
     search: typeof body.search === 'boolean' ? body.search : c.search,
+    searchTop: typeof body.searchTop === 'boolean' ? body.searchTop : c.searchTop,
     recommended: typeof body.recommended === 'boolean' ? body.recommended : c.recommended,
     haRow: typeof body.haRow === 'boolean' ? body.haRow : c.haRow,
     haBarInHomeBar: typeof body.haBarInHomeBar === 'boolean' ? body.haBarInHomeBar : c.haBarInHomeBar,
@@ -1376,6 +1383,7 @@ function setLayout(body, cb) {
     deviceNames: body.deviceNames !== undefined ? oneNamePerPort(validDeviceNames(body.deviceNames, c.deviceNames), body.deviceNames) : c.deviceNames,
     appNames: body.appNames !== undefined ? validAppNames(body.appNames, c.appNames) : c.appNames,
     appCards: typeof body.appCards === 'boolean' ? body.appCards : c.appCards,
+    appIconFill: typeof body.appIconFill === 'boolean' ? body.appIconFill : c.appIconFill,
     focusPulse: typeof body.focusPulse === 'boolean' ? body.focusPulse : c.focusPulse,
     navSound: body.navSound !== undefined ? body.navSound : c.navSound,
     pointerSound: body.pointerSound !== undefined ? body.pointerSound : c.pointerSound,
@@ -1512,10 +1520,10 @@ function layoutOf(c) {
   var guideHome = !!c.enabled && !launcherChosenFn();
   return { rows: c.rows, order: withDevIdsNow(c.order), sort: c.sort, hidden: withDevIdsNow(c.hidden), hiddenRows: c.hiddenRows, folder: c.folder, channels: c.channels, hintSeen: c.hintSeen,
     excludedRecents: c.excludedRecents,
-    searchHintSeen: c.searchHintSeen, picture: c.picture, livePreview: c.livePreview, search: c.search, recommended: c.recommended,
+    searchHintSeen: c.searchHintSeen, picture: c.picture, livePreview: c.livePreview, search: c.search, searchTop: c.searchTop, recommended: c.recommended,
     haRow: c.haRow === true, haBarInHomeBar: c.haBarInHomeBar === true, homeBarClock: c.homeBarClock !== false, homeBarInputs: c.homeBarInputs !== false,
     fade: c.fade, snow: c.snow, snowSettle: c.snowSettle, wallDrift: c.wallDrift, wallCrossfade: c.wallCrossfade, smoothScroll: c.smoothScroll, slidePanels: c.slidePanels,
-    darkening: c.darkening, hideUnused: c.hideUnused, showMediaServers: c.showMediaServers, deviceNames: devNamesNow(c.deviceNames), appNames: c.appNames, appCards: c.appCards, focusPulse: c.focusPulse, navSound: c.navSound, pointerSound: c.pointerSound, ownSound: ownSoundInfo(), cardFade: c.cardFade, appIcons: c.appIcons, inputBarTransparent: c.inputBarTransparent, inputBarPressCloses: c.inputBarPressCloses, inputBarSwitchOnOk: c.inputBarSwitchOnOk, inputBarPrevious: c.inputBarPrevious, showClock: c.showClock, rowsBottom: c.rowsBottom, centerRows: c.centerRows, clockPosition: c.clockPosition, iconShape: c.iconShape, view: c.view,
+    darkening: c.darkening, hideUnused: c.hideUnused, showMediaServers: c.showMediaServers, deviceNames: devNamesNow(c.deviceNames), appNames: c.appNames, appCards: c.appCards, appIconFill: c.appIconFill, focusPulse: c.focusPulse, navSound: c.navSound, pointerSound: c.pointerSound, ownSound: ownSoundInfo(), cardFade: c.cardFade, appIcons: c.appIcons, inputBarTransparent: c.inputBarTransparent, inputBarPressCloses: c.inputBarPressCloses, inputBarSwitchOnOk: c.inputBarSwitchOnOk, inputBarPrevious: c.inputBarPrevious, showClock: c.showClock, rowsBottom: c.rowsBottom, centerRows: c.centerRows, clockPosition: c.clockPosition, iconShape: c.iconShape, view: c.view,
     showLastOn: c.showLastOn, showAppCount: c.showAppCount, showAppLabels: c.showAppLabels, showCec: c.showCec, showTvLogos: c.showTvLogos, tvLogoColours: c.tvLogoColours, guideOverlay: c.guideOverlay, menuOverlay: c.menuOverlay, iptvOpenLast: c.iptvOpenLast, iptvBackPrevious: c.iptvBackPrevious, guideTabOrder: c.guideTabOrder, guideTabHidden: c.guideTabHidden, radioScreen: c.radioScreen, radioSaver: c.radioSaver, showPointer: c.showPointer, wheelDirection: c.wheelDirection, remoteWakeFix: c.remoteWakeFix, weather: c.weather, weatherPlace: c.weatherPlace, info: c.info, infoLines: c.infoLines, board: c.board, topOrder: c.topOrder, boardStrip: c.boardStrip, news: c.news, newsFeeds: c.newsFeeds, newsSpeed: c.newsSpeed, newsStyle: c.newsStyle, previewAlways: c.previewAlways, previewInTile: c.previewInTile, previewSize: c.previewSize, previewSound: c.previewSound, wallAnim: c.wallAnim,
     remoteBattery: c.remoteBattery,
     animTheme: c.animTheme, animSky: c.animSky, animLight: c.animLight, animThemes: ANIM_THEMES,
@@ -2413,7 +2421,7 @@ function rows(cb) {
     devices(function (hdmi) {
       channelList(function (chans) {
         tunerTile(chans, function (tuner) {
-          var devs = hdmi || tuner ? (tuner ? [tuner] : []).concat(hdmi || []) : null;
+          var devs = hdmi || tuner ? (tuner ? withPictures([tuner]) : []).concat(hdmi || []) : null;
           recommendedCards(c, function (recs) { cb(build(c, apps, devs, chans, recs, iptvModule ? iptvModule.rowItems() : null)); });
         });
       }, true);
@@ -4944,6 +4952,9 @@ function logLunaSinceBeat() {
   console.log('home: luna ' + JSON.stringify(out));
 }
 
+// What tells a page left open to load again: a new release, or another language chosen on the TV app.
+function pageBuild() { return buildId + (clock.language() ? '/' + clock.language() : ''); }
+
 function beat(body) {
   if (body && body.iptvApp === true) {
     var iptvSaver = powerState === 'Screen Saver' || !!(screensaversModule && screensaversModule.launchedShowing());
@@ -4951,7 +4962,7 @@ function beat(body) {
     if (iptvModule && typeof body.iptv === 'boolean') iptvModule.front(body.iptv && iptvInFront);
     return { ok: true, enabled: true, standalone: true, front: iptvInFront,
              covered: iptvSaver || (!!foreground && foreground !== IPTV_APP),
-             saver: iptvSaver, build: buildId, layoutVersion: layoutVersion(),
+             saver: iptvSaver, build: pageBuild(), layoutVersion: layoutVersion(),
              sleeps: sleeps, screenOff: !powerActive };
   }
   lastBeatAt = nowMs();
@@ -4973,7 +4984,7 @@ function beat(body) {
   checkWallVideoOutput();
   checkSaverTimer();
   return { ok: true, wallVideoOnScreen: onScreen, saverIdleMs: saverIdleMs, enabled: readConfig().enabled, standalone: isStandalone(), covered: viewCovered(saver), saver: saver,
-           build: buildId, wheelDirection: config.wheelDirection, pointerOff: config.showPointer === false, wallpapers: wallpapers.status(),
+           build: pageBuild(), wheelDirection: config.wheelDirection, pointerOff: config.showPointer === false, wallpapers: wallpapers.status(),
            layoutVersion: layoutVersion(), sleeps: sleeps, screenOff: !powerActive, trace: fs.existsSync(traceFile()), reload: traceReloadAsked() || undefined, probe: traceProbe(),
            // So a push shows within a heartbeat rather than at the next poll.
            weather: currentWeather(), remoteBattery: remoteBatteryBadge(), info: currentInfo(), board: currentBoard(), news: currentNews() };

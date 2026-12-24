@@ -132,6 +132,14 @@ var PARTS = [
     write: function (v, cb) { control('homeAutoLaunch', v, cb); }
   },
   {
+    // The language of what Glasshouse shows on the TV.
+    id: 'tvLanguage',
+    action: 'tvLanguage',
+    valid: function (v) { return typeof v === 'string' && /^([a-z]{2}(-[a-z]{2})?)?$/.test(v); },
+    read: function (cb) { cb(config && typeof config.tvLanguage === 'string' ? config.tvLanguage : undefined); },
+    write: function (v, cb) { control('tvLanguage', v, cb); }
+  },
+  {
     id: 'clockHour12',
     action: 'clockHour12',
     valid: isBool,
@@ -447,6 +455,14 @@ var PARTS = [
     write: function (v, cb) { control('audioPauseHeadphones', v, cb); }
   },
   {
+    // The outputs a Sound output key goes through.
+    id: 'soundOutputButton',
+    action: 'soundOutputButton',
+    valid: function (v) { return Array.isArray(v) && v.length <= 30 && v.every(function (id) { return typeof id === 'string' && /^[a-z0-9_]{1,80}$/.test(id); }); },
+    read: function (cb) { cb(config && Array.isArray(config.soundOutputButton) ? config.soundOutputButton : undefined); },
+    write: function (v, cb) { control('soundOutputButton', v, cb); }
+  },
+  {
     id: 'audioOutputPreference',
     action: 'audioOutputPreference',
     valid: function (v) { return typeof v === 'string' && (v === '' || /^[a-z0-9_]{1,80}$/.test(v)); },
@@ -541,6 +557,7 @@ var NOT_CARRIED = {
   volume: 'action', volumeStep: 'action', mute: 'action', screenOff: 'action', screenOn: 'action', signalInfo: 'action',
   input: 'action', sendText: 'action', launch_app: 'action', launchApp: 'action', launch_url: 'action',
   launchUrl: 'action', close_app: 'action', closeApp: 'action', playback: 'action', media: 'action',
+  inputType: 'choose',
   resetAdId: 'action', clearAdCookies: 'action', privacyAllOff: 'action', sleepTimer: 'action',
   piccap: 'action', huesync: 'action', huesyncSetting: 'external Hue Sync app settings, not stored by Glasshouse', serviceMenuOpen: 'action', serviceMenuPin: 'action', tvAppInstall: 'action', tvAppRemove: 'action',
   rcu: 'action', keyboardText: 'action', keyboardKey: 'action', screensaver: 'action', toast: 'action',
