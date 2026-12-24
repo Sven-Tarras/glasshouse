@@ -975,6 +975,7 @@ html[lang="vi"] #srcTitle,html[lang="vi"] #plMode,html[lang="vi"] #pvMode,html[l
     guideClick: noop,
     guideDay: function () { return ''; },
     guideKey: function () { return false; },
+    wheelOpensGuide: function () { return false; },
     guidePointer: noop,
     hasLogo: function () { return false; },
     hasReminder: function () { return false; },
@@ -2579,6 +2580,7 @@ html[lang="vi"] #srcTitle,html[lang="vi"] #plMode,html[lang="vi"] #pvMode,html[l
     soundFrom = pointerOff() ? 'key' : 'pointer';
     if (recents.open) return strip.step(d);
     if (haCard.isOpen()) return haCard.wheel(target, d);
+    if (iptv.wheelOpensGuide()) return;
     // In the guide and the player's channel list a notch is Down or Up.
     if (iptv.guide.open) return iptv.guideKey(d > 0 ? KEY.down : KEY.up);
     if (iptv.player.open) return iptv.player.list ? iptv.playerKey(d > 0 ? KEY.down : KEY.up) : undefined;

@@ -6639,6 +6639,24 @@ async function visitHomeInternetTv(browser, base, problems) {
       await key(461);
       await page.waitForSelector('#stage.playing:not(.guiding)', { timeout: 4000 });
       if (streams.length !== asked) fail('Left and Back opened the stream again in ' + view);
+      // The wheel opens it too: one notch, which a press of the wheel can slip, does nothing.
+      const notch = (by = 53) => page.evaluate(d => document.dispatchEvent(new WheelEvent('wheel', { deltaY: d, cancelable: true })), by);
+      await notch();
+      await page.waitForTimeout(700);
+      if (await page.locator('#stage.guiding').count()) fail('one notch of the wheel opened the guide in ' + view);
+      await notch();
+      await notch();
+      await page.waitForSelector('#stage.guiding.pinned #preview.on', { timeout: 4000 });
+      const wheelRow = await guideRow();
+      const away = wheelRow === '0' ? 53 : -53;   // two channels: the way that has a row
+      await notch(away);
+      if (await guideRow() !== wheelRow) fail('the turn that opened the guide moved its rows in ' + view);
+      await page.waitForTimeout(600);
+      await notch(away);
+      if (await guideRow() === wheelRow) fail('the wheel does not move the guide it opened in ' + view);
+      await key(461);
+      await page.waitForSelector('#stage.playing:not(.guiding)', { timeout: 4000 });
+      if (streams.length !== asked) fail('the wheel and Back opened the stream again in ' + view);
     }
     // The last channel from the previous playback can be either station.
     tv.forEach(station => { station.radio = true; });

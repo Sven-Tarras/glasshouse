@@ -1445,6 +1445,24 @@
      * Left: the guide, with the channel playing on in its preview. The archive,
      * a paused picture and one not playing have the channel list instead.
      */
+    /*
+     * The wheel over a channel playing: the guide, as Left opens it. Two
+     * notches within WHEEL_PAIR_MS, as a press of the wheel can slip one, and
+     * the rest of that turn (WHEEL_REST_MS) does not move the guide's rows.
+     * False: the notch is the guide's own. Not where Left seeks or asks.
+     */
+    var WHEEL_PAIR_MS = 600, WHEEL_REST_MS = 500;
+    var wheelNotchAt = 0, wheelOpenedAt = 0;
+    function wheelOpensGuide() {
+      var now = Date.now();
+      if (guide.open) return now - wheelOpenedAt < WHEEL_REST_MS;
+      if (!player.open || player.list || player.askLive || player.failed || player.catchup || !tvStream.playing || tvStream.paused || tsCanSeek()) return false;
+      if (now - wheelNotchAt > WHEEL_PAIR_MS) { wheelNotchAt = now; return true; }
+      wheelNotchAt = 0;
+      wheelOpenedAt = now;
+      guideFromPlayer();
+      return true;
+    }
     function guideFromPlayer() {
       var it = playerChannel();
       navTick();
@@ -4245,6 +4263,7 @@
       player: player,
       playerClick: playerClick,
       playerKey: playerKey,
+      wheelOpensGuide: wheelOpensGuide,
       playerKeyUp: playerKeyUp,
       playerPointer: playerPointer,
       refreshTvGuide: refreshTvGuide,
