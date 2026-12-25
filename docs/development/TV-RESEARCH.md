@@ -1630,6 +1630,56 @@ Checked with Spotify playing, read-only, on 21 November 2026:
 - With Spotify in front, the TV still went into the screen saver when idle,
   though a request to start one was refused as something playing.
 
+## The sound output on webOS 4 (OLED65B8SLC, webOS 4.4.3)
+
+Checked on 24 December 2026. `/proc/asound/pcm` lists only playback devices, so
+`arecord` has nothing to read, but the audio driver has a capture of its own:
+
+- `/dev/lg/acap0`, wrapped by the `KADP_AUDIO_*Capture` functions in
+  `libkadaptor`. It copies what a decoder plays. Playback goes on, and the
+  copy is the same with the TV muted.
+- The calls, in order: open; `0x80044302` (the capture's number);
+  `0x40344308` (its format: 2 channels, 32 bits, PCM); `0x40044303` (connect,
+  with a decoder's number); `0x4305` (start). Then `0x801c4309` says how many
+  bytes wait and `0xc040430a` reads them. To end: `0x4306`, `0x40044304`,
+  `0x4307`, `0x430b`.
+- The decoders are `0x10000` and `0x10001`. Only one in use can be connected
+  to, the other gives `EIO`, and which it is can change with each channel or
+  station.
+- Samples are 32-bit little-endian at the source's own rate, 44.1 kHz for a
+  radio station and 48 kHz for TV. Surround comes in 8 channels though 2 were
+  asked for, and nothing says so: the bytes a second tell.
+- It gave the sound of a radio station, an IPTV channel, live satellite TV and
+  an HDMI input.
+- The sound is read before it is heard. `0xc040430a` gives each piece's play time
+  at byte 0x10, in 1/90000 s. For a stream LG's media player plays, the kernel log
+  has `_AUDIO_RenPresentStartCb ... pts(26 ms)` when the TV reaches its start.
+- The lead is not one figure. A stream's first pieces are read almost as the TV
+  reaches them, then the decoder runs ahead within half a second: by 1.4 s for an
+  AAC file, 1.6 s for MP3 radio. A file of a new note every 0.1 s showed the play
+  times to be right throughout, so each piece is timed by its own.
+- When it is heard, from a laptop's microphone lined up with what was read:
+  internet radio 0.70 s after the TV reaches it (three stations, within 15 ms),
+  satellite radio 0.21 s after it is read (two stations, within 10 ms), the same
+  right after a change of station. Through Headphone / AUX; the TV's own speakers
+  were 20 ms sooner. ARC, optical and Bluetooth were not measured.
+- Satellite radio has no such line in the log. Its play times are the
+  broadcaster's, and it was read 8 to 13 ms before the broadcast clock
+  (`/proc/lg/sdec/clock/stc0`, the same units, in hex) reached them.
+- A capture connected before a stream plays stays empty, and has to be opened
+  again. `_AUDIO_DecodedInfoCb` in the kernel log tells that one is about to.
+- LG's player reads the first 1.6 s of an internet station at once, in pieces of
+  up to 0.2 s, within half a second of `_AUDIO_DecodedInfoCb`, then nothing until
+  it plays, 2.3 to 2.7 s later. A capture not open by then misses that much.
+- A satellite channel is silent for about its first second, though its sound can be
+  read: `HAL_AUDIO_SetDecoderInputMute ... bOnOff = 1`, then `bOnOff = 0` when it
+  is let out.
+- `/proc/lg/amst0/status` gives 35 ms for Headphone and `ren0/status` 10 ms.
+- Each refused connection writes a line to the kernel log.
+- **Do not** connect to the driver's "module" sources (`0x1002xxxx`,
+  `0x1003xxxx`) or open `/dev/lg/amst0`. One hung for some seconds and the
+  others gave nothing, and the station playing restarted twice after them.
+
 ## The screen saver and the Magic Remote's pointer (webOS 9.2, C2)
 
 Checked on an OLED42C24LA, webOS 9.2.2, with the screen saver started by tvpower over an app (#1364):
@@ -5718,6 +5768,34 @@ press and the release without waiting for an answer
 it while the key is held and opens the level bar's app. On webOS 5 to 10 the
 filter keeps doing this itself.
 
+## The remote's microphone on webOS 11 (C6, webOS 11.1, MR26GC)
+
+Measured on 12 December 2026 on an OLED77C64LA with an LGE MR26GC Magic Remote, LG's voice assistants (ThinQ and Alexa) not activated.
+
+- The AI button reaches the remote's input device (`LGE M-RCU - Builtin [0]`, event2) as code 428, going down and up, as the microphone button did on a C9; a hold of nearly 5 s gave one down and one up. Pressed over Glasshouse Home, it did nothing on screen.
+- `com.webos.service.voiceinput` runs (`voiceinput.service` active, `voiceconductor.service` inactive). `startStreaming` with `{"deviceType":"remote","subscribe":true}`, as webOS 9 takes it, answers `errorCode` 10000, "unknown error"; so does `stopStreaming` with `deviceType`. `getDevices` lists the remote as `{"deviceType":"remote","id":"remote1","key":"<its Bluetooth address>","deviceName":"LGE MR26GC"}`, and `startStreaming` with `{"id":"remote1","subscribe":true}`, or `deviceType` with that `key`, answers `socketPath` `/var/voiceinput/voiceinput_remote1.soc` and `state` `voice start`. `deviceType` with `id`, or `deviceId`, answers 1000 "invalid key value".
+- The socket carries 16 kHz, 16-bit mono PCM: 3.7 s in 4 s while the button was held, speech peaking at about half of full scale.
+- `setting/getActivation` answers `activationState: false` and `micSwitchStatus: "high"`; the stream opens all the same.
+- `tv.sh capture` over HDMI 1 captured the HDMI picture, not black.
+- An overlay web app takes the remote's keys while it is up: Back pressed in YouTube with an overlay up reached the overlay, and YouTube saw nothing.
+- A Sonos Beam on eARC reports the TV's mute in its `<Report Audio Status>`: muted from the dashboard it sent `RX507A8A` (the top bit set, level 10), and `RX507A0A` once unmuted.
+
+Reported from a 75QNED85TUA on webOS 11.2.0 with an MR24 remote (#2675): the
+10 seconds one stream may last are counted from when the microphone was turned
+on, not from each `startStreaming`. A press within them is given the stream
+already running, so its `voice stop` with the reason `timeout occurs` can come
+a fraction of a second into that press. A stop and a start after it turn the
+microphone on again, with a new 10 seconds.
+
+## The speech output (QNED85, webOS 11.2)
+
+Measured on 24 December 2026 on a 75QNED85TUA (webOS 11.2.0), sound out over HDMI ARC (`external_arc`).
+
+- PulseAudio (`--system`) has `ptts` as a `module-alsa-sink` of its own, beside `pcm_output`; the other `p*` sinks are null sinks. `/usr/bin/mpg123` (with a `pulse` output), `paplay`, `pactl` and GStreamer are installed.
+- An MP3 from Home Assistant's Piper (MPEG 2 layer III, 22.05 kHz mono) played with `mpg123 -q -o pulse -a ptts` was heard over Home and over YouTube at the TV's volume, through the ARC soundbar. YouTube's sound, which does not go through PulseAudio, kept playing and was lowered a little under it, enough for the speech to be clear over a loud part.
+- `com.webos.service.tts`, LG's own engine (Cerence Vocalizer, en-US among its languages), has `speak`, `stop`, `pause` and `getAvailableLanguages`; with Audio Guidance off, `getStatus` answered 8001 "Service is not ready".
+- The TV is a Cast receiver (8008, 8009) and an AirPlay target (7000).
+
 ## Voice control services and dynamic helpers (C2, webOS 9.2.2)
 
 Observed on an OLED42C24LA (webOS 9.2.2) when adding the Voice Control & Microphone
@@ -6045,6 +6123,25 @@ Read on a C2 (webOS 9.2.2, kernel 5.4) and a B8 (webOS 4.4.3, kernel 4.4).
   `ClearPortFeature(PORT_POWER)` sent to all three sockets of the C2, a phone
   still charged, though the TV no longer saw it.
 
+A C1 has no `/etc/usb_port_map_*.conf`. Two owners found its switches (#2472,
+#2594), on webOS 6.5.3, firmware 03.53.45. On an OLED65C17LB
+(`board_type` `O20_DVB` in `/var/run/nyx/device_info.json`, where
+`getSystemInfo` answers `O20N_DVB_EU`):
+
+| Socket | Switch | High speed | Full speed |
+| --- | --- | --- | --- |
+| USB 1, side | 90 | `4-1` | `8-1` |
+| USB 2, upper back | 95 | `3-1` | `7-1` |
+| USB 3, lower back | 86 | `2-1` | `6-1` |
+| The TV's own Wi-Fi and Bluetooth, `043e:3110` | none | | `5-1` |
+
+- A receiver was seen on each full-speed path and a drive on each high-speed one.
+- Each switch took the power from a phone in its socket and gave it back, in
+  standby too.
+- On an OLED65C1PUB (`O20N_ATSC_US` from `getSystemInfo`) the switches and the
+  high-speed paths are the same, and USB 1 is `8-1` at full speed. Its Wi-Fi and
+  Bluetooth are `043e:310e`, on `5-1` too.
+
 ## Accessibility settings
 
 Read and written on a C2 (webOS 9.2.2) and a B8 (webOS 4.4.3), each put back.
@@ -6184,3 +6281,23 @@ Tried on HDMI 3 of both TVs with nothing plugged in, 24 December 2026:
 - `getAllInputStatus` with `subscribe` reports each change, though it answers
   without `subscribed`.
 - The icons are in `/usr/palm/plugins/inputapps/assets/small/`.
+
+## Frames of a page of ours (B8, webOS 4.4.3)
+
+Read on the radio screen (a full-screen WebGL canvas in the TV's own page),
+24 December 2026, with `requestAnimationFrame` times and `/proc/interrupts`:
+
+- A still page gets 60 frames a second, all 16.7 ms apart. One that draws gets
+  49 to 50: 16.7 ms four times, then 33.3 ms. `osd_irq` and `DE2IPC` counted 100
+  a second at the time, on radio and on an HDMI input without a signal. Not read
+  with a 60 Hz source.
+- A drawing page sometimes got 60 instead, until the station was next changed. What
+  decides it is not known: it went either way with the words over the drawing
+  hidden, still or moving.
+- Movement by the time between frames then looks uneven, as the TV takes the
+  frames at an even 20 ms. `radio-scene.js` moves by the usual time instead.
+- The drawing is not the limit: 960x540, half the lines or no panes took as long
+  a frame as 1920x1080 with everything (about 22 ms with a `readPixels` to wait
+  for it, 16 ms with nothing drawn).
+- The page inspector's `Page.captureScreenshot` gives a 1920x1080 picture of the
+  page, WebGL included, though the TV's own capture has no picture of it.

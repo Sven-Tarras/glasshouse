@@ -53,7 +53,8 @@ It checks real filesystem notifications as well as injected watch events
 comes just after a watch starts),
 including `etc` and jail resets that reuse their inodes, and verifies that callbacks
 arriving after shutdown cannot restart watching.
-`test-audiolevels.js` feeds `audiolevels.js` generated tones in place of
+`test-sound-capture.js` runs webOS 4's sound reader against a stand-in for
+the audio driver. `test-audiolevels.js` feeds `audiolevels.js` generated tones in place of
 `arecord`, through `init`: a 100 Hz tone fills the 80-160 Hz band and not the
 2.5 kHz one, bass that comes and goes counts beats, a second of quiet reads
 silent, capture runs on the "App" capture device and stops once nobody asks,
@@ -542,6 +543,8 @@ With rows along the bottom, reversing the wheel mid-glide must bring the first r
 Scrolling checks, on a row of 30 apps under the pointer, cover hovering a tile leaving its row in place, the pointer resting at the screen's side gliding the row and coming to rest when it moves away, a click held still while the row glides opening the tile under the pointer, the wheel moving the row a tile a notch and a click after it opening the tile now under the pointer, moving down a row leaving the scrolled row where it is, the keys focusing a tile in view, and the rows still gliding after Recent apps closes while its cards glide. Motion checks track the row each frame as it accelerates, brakes into its last tile and slows to a stop when the pointer moves away. To compare different refresh rates, the speed check requires at least 1,080 pixels per second over a window of at least 100 ms. A guide check moves a channel's programme on through the minute's refresh and finds its tile left in place rather than the rows rebuilt.
 
 The app switcher checks cover the remote shortcut, recent destination order, excluded apps, hidden inputs, snapshot fallback and closing a background app. The browser checks cover Home and the remote overlay, including held OK, cancelling Close, Close all with an input in the strip, wheel and pointer selection, and dismissing a pending request. The remote filter tests cover a dedicated Recent key and a colour key.
+
+The bars' TV tile is checked over LG's Live TV with **Open TV channels in** set to Glasshouse: it opens Glasshouse, Live TV where the Glasshouse IPTV app is missing, and nothing else where that app is already starting. With Glasshouse IPTV in front, OK on it in the Input bar only closes the bar.
 
 The Input bar checks cover the optional previous destination, including explicit OK, hidden inputs and keeping the shortcut out of local storage. They check that a further press closes the bar where that is on, and moves on otherwise. They also cover rapid stepping, limiting focus changes to two tiles and reusing the current input tile on reopen. The Glasshouse Settings check follows focus across a key press, wheel step and pointer movement, verifying that the drawer keeps its rows and saves a pending brightness change once.
 

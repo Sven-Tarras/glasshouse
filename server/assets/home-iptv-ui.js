@@ -760,7 +760,7 @@
       if (h.data()) h.data().onTv = null;
       try { window.localStorage.setItem(LAST_KEY, it.id); } catch (e) {}
       postJson('/api/iptv/play', { id: it.id, lg: true, token: token || pin.token || '' }, function (r) {
-        if (!r || !r.ok) return toast(it.name, t('home.tv.tunerRefused', 'LG\u2019s Live TV did not open this channel'));
+        if (!r || !r.ok) return toast(it.name, t('home.tv.tunerRefused', 'LG\u2019s Live TV did not open this channel'), 'bad');
       });
     }
 
@@ -908,11 +908,15 @@
      * the list is open, #radioArt shows a drifting Clock + Now Playing view
      * (or the station logo / name alone) on true #000 black for OLED wear
      * levelling, polling /api/iptv/radiometa for live ICY StreamTitle updates.
+     * The wireframe screen's drawing stays behind the band, the list and the
+     * guide, and from one station to the next: only its words come and go.
      */
     var RADIO_ROAM_MS = 75000;
     var RADIO_META_MS = 15000;
     var radioRoamTimer = null, radioRoamPos = null;
     var radioClockTimer = null;
+    // The wireframe screen's drawing (radio-scene.js): its script, asked for once, and the one running.
+    var radioScene = null, radioSceneAsked = false;
     var radioMeta = { id: '', artist: '', title: '', raw: '', supported: true, timer: null, seq: 0 };
 
     function stopRadioRoam() {
@@ -923,6 +927,31 @@
     function stopRadioClock() {
       clearTimeout(radioClockTimer);
       radioClockTimer = null;
+    }
+    function stopRadioScene() {
+      if (radioScene) radioScene.stop();
+      radioScene = null;
+    }
+    // Where the TV cannot draw it, the words stay on black.
+    function startRadioScene(canvas) {
+      var drawing = /** @type {any} */ (window).RadioScene;
+      if (!drawing) {
+        if (radioSceneAsked) return;
+        radioSceneAsked = true;
+        var s = document.createElement('script');
+        s.onload = function () {
+          var c = $('radioArt').querySelector('.rscene');
+          if (c && !radioScene) startRadioScene(c);
+        };
+        s.onerror = function () { radioSceneAsked = false; };
+        s.src = '/assets/radio-scene.js';
+        document.head.appendChild(s);
+        return;
+      }
+      radioScene = drawing.start(canvas, {
+        hidden: function () { return document.hidden; },
+        light: function () { return guide.open; }
+      });
     }
     function stopRadioMeta() {
       clearTimeout(radioMeta.timer);
@@ -1067,11 +1096,17 @@
       var mode = rawMode === 'glow' ? 'nowPlaying' : rawMode;
       var playingRadio = player.open && !player.catchup && tvStream.radio && tvStream.playing && streaming(it);
       syncRadioMeta(it, playingRadio && mode !== 'black');
-      var on = mode !== 'black' && playingRadio && !guide.open;
+      var wire = mode === 'wireframe';
+      // Between two stations, and behind the guide, the drawing already there stays.
+      var stays = wire && !!box.querySelector('.rscene') && player.open && !player.catchup && !player.failed && !!it && !!it.radio && (guide.open || !tvStream.playing);
+      if (stays && !playingRadio) return;
+      var on = mode !== 'black' && playingRadio && (!guide.open || stays);
       if (!on) {
         if (!box.getAttribute('data-for')) return;
+        stopRadioScene();
         stopRadioRoam();
         stopRadioClock();
+        $('stage').removeAttribute('data-scene');
         box.className = '';
         box.innerHTML = '';
         box.removeAttribute('data-for');
@@ -1080,27 +1115,32 @@
       var withLogo = mode !== 'text' && hasRadioLogo(it);
       var key = mode + ':' + it.id + (withLogo ? ':' + it.logo : ':' + (it.name || ''));
       if (box.getAttribute('data-for') !== key) {
+        var scene = wire ? box.querySelector('.rscene') : null;
+        if (!scene) stopRadioScene();
         stopRadioRoam();
         stopRadioClock();
         box.setAttribute('data-for', key);
-        if (mode === 'nowPlaying') {
+        if (mode === 'nowPlaying' || mode === 'wireframe') {
           var logoHtml = withLogo ? '<span class="rnp-logo glyph">' + glyphHtml(it) + '</span>' : '';
-          box.innerHTML = '<div class="soft rnp">' +
+          if (scene) box.removeChild(box.lastChild);
+          else box.innerHTML = wire ? '<canvas class="rscene" width="1920" height="1080"></canvas>' : '';
+          box.insertAdjacentHTML('beforeend', '<div class="soft rnp' + (wire ? ' low' : '') + '">' +
             '<div class="rnp-time">' +
               '<div class="rnp-clock"></div>' +
               '<div class="rnp-date"></div>' +
             '</div>' +
             '<div class="rnp-rule"></div>' +
             '<div class="rnp-info">' +
-              '<div class="rnp-station"><span class="rnp-eq"><i></i><i></i><i></i></span>' + logoHtml + '<span class="rnp-name">' + esc(it.name || '') + '</span></div>' +
+              '<div class="rnp-station">' + (wire ? '' : '<span class="rnp-eq"><i></i><i></i><i></i></span>') + logoHtml + '<span class="rnp-name">' + esc(it.name || '') + '</span></div>' +
               '<div class="rnp-track"></div>' +
               '<div class="rnp-meta"></div>' +
             '</div>' +
-          '</div>';
+          '</div>');
           if (withLogo) wireGlyphs(box);
           scheduleRadioClock();
           updateRadioMetaDom();
-          startRadioRoam(box.firstChild, 280, 220);
+          if (wire && !scene) startRadioScene(box.firstChild);
+          startRadioRoam(box.lastChild, 280, wire ? 50 : 220);
         } else if (withLogo) {
           box.innerHTML = '<div class="soft"><div class="rlogo-wrap glyph">' + glyphHtml(it) + '</div><div class="rsub"></div></div>';
           wireGlyphs(box);
@@ -1112,7 +1152,9 @@
           startRadioRoam(box.firstChild, 500, 300);
         }
       }
-      box.className = 'on';
+      box.className = wire ? 'on wire' : 'on';
+      if (wire) $('stage').setAttribute('data-scene', '');
+      else $('stage').removeAttribute('data-scene');
     }
 
     function playerState(s, why) {
@@ -1129,7 +1171,7 @@
         if (was && ch.sources) sourceBad[was.id] = Date.now();
         if (spare) {
           renderPmsg(t('home.tv.trying', 'Trying {name}', { name: sourceName(spare) }));
-          toast(ch.name, t('home.tv.sourceStands', 'Its source isn\u2019t working. Played from {name} for now', { name: sourceName(spare) }));
+          toast(ch.name, t('home.tv.sourceStands', 'Its source isn\u2019t working. Played from {name} for now', { name: sourceName(spare) }), 'bad');
           return playTvStream(standIn(ch, spare), false, playerState);
         }
         // LG's Live TV says why a TV channel shows nothing, or shows it: an app of the broadcaster's, or its PIN.
@@ -1840,7 +1882,7 @@
             closeList();
             // Closing it may have taken up a lineup the channel is no longer in.
             var to = indexIn(player.items, pick.id);
-            return to === -1 ? toast(t('home.tv.channelGone', 'This channel is no longer in the lineup')) : zapTo(to);
+            return to === -1 ? toast(t('home.tv.channelGone', 'This channel is no longer in the lineup'), '', 'bad') : zapTo(to);
           }
           return closeList();
         }
@@ -1877,7 +1919,7 @@
     // Back to the channel watched before, and again to this one.
     function previousChannel() {
       var i = player.prevId ? indexIn(player.items, player.prevId) : -1;
-      if (i === -1) return toast(t('home.tv.previous', 'Previous channel'), t('home.tv.noPrevious', 'No other channel watched yet'));
+      if (i === -1) return toast(t('home.tv.previous', 'Previous channel'), t('home.tv.noPrevious', 'No other channel watched yet'), 'note');
       navTick();
       zapTo(i);
     }
@@ -1903,10 +1945,10 @@
         var mine = streaming(playerChannel());
         if (!mine || (kind !== 'format' && !tvStream.playing)) return;
         if (kind === 'format' && player.catchup) return;
-        if (kind === 'format' && !tvStream.switchable && !copiesOf(playerChannel())) return toast(t('home.tv.streamTitle', 'Stream'), t('home.tv.oneFormat', 'This channel has one kind of stream here'));
+        if (kind === 'format' && !tvStream.switchable && !copiesOf(playerChannel())) return toast(t('home.tv.streamTitle', 'Stream'), t('home.tv.oneFormat', 'This channel has one kind of stream here'), 'note');
         var tracks = pickRows(kind);
-        if (kind === 'audio' && tracks.length < 2) return toast(t('home.tv.sound', 'Sound'), t('home.tv.oneSound', 'This channel has one sound track here'));
-        if (kind === 'text' && tracks.length < 2) return toast(t('home.tv.subtitles', 'Subtitles'), t('home.tv.noSubtitles', 'This channel has no subtitles here'));
+        if (kind === 'audio' && tracks.length < 2) return toast(t('home.tv.sound', 'Sound'), t('home.tv.oneSound', 'This channel has one sound track here'), 'note');
+        if (kind === 'text' && tracks.length < 2) return toast(t('home.tv.subtitles', 'Subtitles'), t('home.tv.noSubtitles', 'This channel has no subtitles here'), 'note');
       }
       // Where Left and Back go back to: the list showing now, the channels, or nothing.
       if (player.list && player.pick !== kind) player.pickBack.push(player.pick || 'channels');
@@ -2624,7 +2666,7 @@
       var body = had ? { action: had.state === 'recording' ? 'stop' : 'remove', rid: had.rid }
         : { id: recordId(it), start: p.start, end: p.end, title: p.title };
       postJson('/api/iptv/record', body, function (r, status, no) {
-        if (!r || !r.ok) return toast(p.title, recordRefusal(no));
+        if (!r || !r.ok) return toast(p.title, recordRefusal(no), 'bad');
         setRecordings(r.recordings);
         toast(p.title, had ? (had.state === 'recording' ? t('home.tv.recStopped', 'Recording stopped: what was recorded is kept') : t('home.tv.recOff', 'It will not be recorded'))
           : p.start <= Date.now() ? t('home.tv.recNow', 'Recording to the USB stick, to the programme\u2019s end') : t('home.tv.recSet', 'It will be recorded to the USB stick'));
@@ -2646,7 +2688,7 @@
       var had = seriesOf(it, p);
       postJson('/api/iptv/record', had ? { action: 'series', sid: had.sid, on: false } : { action: 'series', id: it.id, title: p.title }, function (r, status, no) {
         if (!r || !r.ok) {
-          return toast(p.title, no && no.error === 'series-full' ? t('home.tv.seriesFull', 'There can be {n} series at most', { n: no.max }) : recordRefusal(no));
+          return toast(p.title, no && no.error === 'series-full' ? t('home.tv.seriesFull', 'There can be {n} series at most', { n: no.max }) : recordRefusal(no), 'bad');
         }
         setRecordings(r.recordings, r.series);
         var n = had ? 0 : recs.filter(function (x) { return x.series && x.id === it.id && x.state === 'scheduled' && plainTitle(x.title) === plainTitle(p.title); }).length;
@@ -2701,7 +2743,7 @@
     function playRecording(r) {
       var it = null, all = lineupItems();
       for (var i = 0; i < all.length; i++) if (all[i].id === r.id) it = all[i];
-      if (!it) return toast(r.title, t('home.tv.recNoChannel', 'Its channel is no longer in the lineup'));
+      if (!it) return toast(r.title, t('home.tv.recNoChannel', 'Its channel is no longer in the lineup'), 'bad');
       if (player.open) closePlayer();
       var back = { group: REC_TAB, fromTop: 0, start: guide.start, archive: 0 };
       guide.open = false; stopLongTitles();
@@ -2714,7 +2756,7 @@
 
     function removeRecording(r) {
       postJson('/api/iptv/record', { action: 'remove', rid: r.rid }, function (res) {
-        if (!res || !res.ok) return toast(r.title, t('home.tv.saveFailed', 'That didn\u2019t save'));
+        if (!res || !res.ok) return toast(r.title, t('home.tv.saveFailed', 'That didn\u2019t save'), 'bad');
         toast(r.title, t('home.tv.recRemoved', 'Removed'));
         setRecordings(res.recordings);
       });
@@ -2752,11 +2794,11 @@
       postJson('/api/iptv/reminder', { id: it.id, start: p.start, end: p.end, title: p.title, on: on }, function (r, status, no) {
         if (!r || !r.ok) {
           return toast(p.title, no && no.error === 'full' ? t('home.tv.remindersFull', 'There can be {n} reminders at most', { n: no.max })
-            : t('home.tv.saveFailed', 'That didn\u2019t save'));
+            : t('home.tv.saveFailed', 'That didn\u2019t save'), 'bad');
         }
         reminders = {};
         (r.reminders || []).forEach(function (x) { reminders[x.id + '@' + x.start] = true; });
-        toast(p.title, on ? t('home.tv.reminderSet', 'Reminder set: the TV asks a minute before {time}', { time: when }) : t('home.tv.reminderOff', 'Reminder taken off'));
+        toast(p.title, on ? t('home.tv.reminderSet', 'Reminder set: the TV asks a minute before {time}', { time: when }) : t('home.tv.reminderOff', 'Reminder taken off'), on ? 'bell' : 'done');
         if (guide.open) renderGuide();
         if (finder.open) showHits();
         if (lmenu.open && lmenu.kind === 'sport') renderListMenu();
@@ -3250,7 +3292,7 @@
       if (p && p.start > now) return toggleReminder(it, p);
       if (guide.pin && guide.pin.id === it.id && !(p && p.end <= now)) return guideToPinned();
       var archived = p && p.end <= now && inArchive(it, p);
-      if (p && p.end <= now && !archived) return toast(p.title, t('home.tv.finished', 'That has finished'));
+      if (p && p.end <= now && !archived) return toast(p.title, t('home.tv.finished', 'That has finished'), 'note');
       // The guide stays as it is behind LG's Live TV, for the way back.
       if (!inPlayer(it)) return openTuner(it);
       if (player.open) {
@@ -3577,7 +3619,7 @@
 
     // Another of a channel's sources from now on. The lineup read again brings it to the guide and the player.
     function chooseSource(it, s) {
-      if (s.off) return toast(it.name, t('home.tv.unavailable', 'Stream unavailable'));
+      if (s.off) return toast(it.name, t('home.tv.unavailable', 'Stream unavailable'), 'bad');
       // Asked for: tried again, also where it would not play a moment ago.
       delete sourceBad[s.id];
       if (s.id === it.id) {
@@ -3599,7 +3641,7 @@
       postJson('/api/iptv/lineup', body, function (r, status, no) {
         lmenu.busy = false;
         if (!r || !r.ok) {
-          return toast(t('home.tv.saveFailed', 'That didn\u2019t save'), no && no.error === 'full' ? t('home.tv.full', 'The row holds {max} channels; remove one first', { max: no.max || 60 }) : '');
+          return toast(t('home.tv.saveFailed', 'That didn\u2019t save'), no && no.error === 'full' ? t('home.tv.full', 'The row holds {max} channels; remove one first', { max: no.max || 60 }) : '', 'bad');
         }
         rowEdited = true;
         apply();
@@ -3630,7 +3672,7 @@
       lmenu.busy = true;
       postJson('/api/iptv/lineup', { action: 'list', list: list ? list.id : 'new', name: name || '', id: it.id, on: on }, function (r, status, no) {
         lmenu.busy = false;
-        if (!r || !r.ok) return toast(t('home.tv.saveFailed', 'That didn\u2019t save'), no && no.error === 'lists' ? t('home.tv.listsFull', 'There can be {n} lists at most', { n: no.max }) : '');
+        if (!r || !r.ok) return toast(t('home.tv.saveFailed', 'That didn\u2019t save'), no && no.error === 'lists' ? t('home.tv.listsFull', 'There can be {n} lists at most', { n: no.max }) : '', 'bad');
         var l = list;
         if (!l && r.list) { l = { id: r.list, name: name, ids: [] }; tvLineup.lists.push(l); }
         if (l) {
@@ -3650,7 +3692,7 @@
       lmenu.busy = true;
       postJson('/api/iptv/lineup', { action: 'list-move', list: list.id, id: it.id, dir: dir }, function (r) {
         lmenu.busy = false;
-        if (!r || !r.ok) return toast(t('home.tv.saveFailed', 'That didn\u2019t save'));
+        if (!r || !r.ok) return toast(t('home.tv.saveFailed', 'That didn\u2019t save'), '', 'bad');
         var from = list.ids.indexOf(it.id), to = dir === 'first' ? 0 : from + dir;
         if (from !== -1 && to >= 0 && to < list.ids.length) list.ids.splice(to, 0, list.ids.splice(from, 1)[0]);
         navTick();
@@ -3767,7 +3809,7 @@
     function toggleLock(it) {
       var go = function () {
         postJson('/api/iptv/lineup', { action: 'lock', id: it.id, on: !it.locked, token: pin.token }, function (r) {
-          if (!r || !r.ok) return toast(it.name, t('home.tv.saveFailed', 'That didn\u2019t save'));
+          if (!r || !r.ok) return toast(it.name, t('home.tv.saveFailed', 'That didn\u2019t save'), 'bad');
           it.locked = !it.locked;
           // A lock just set is in force at once: the PIN given to set it does not also open it.
           if (it.locked) pin.token = '';
@@ -3779,7 +3821,7 @@
       };
       if (unlocked()) return go();
       postJson('/api/iptv/pin', { action: 'status' }, function (r) {
-        if (!r || !r.ok) return toast(it.name, t('home.tv.saveFailed', 'That didn\u2019t save'));
+        if (!r || !r.ok) return toast(it.name, t('home.tv.saveFailed', 'That didn\u2019t save'), 'bad');
         askPin(r.set ? 'check' : 'set', go);
       });
     }
