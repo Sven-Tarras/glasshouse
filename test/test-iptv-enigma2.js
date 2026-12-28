@@ -40,7 +40,7 @@ var RMF = '1:0:2:1C98:1CE8:71:82AF9C:0:0:0:';
 var TVP_HD = '1:0:1:1138:2AF8:13E:820000:0:0:0:';
 var TVN = '1:0:1:2B1:3E8:13E:820000:0:0:0:';
 var SPORT_ONE = '1:0:1:3390:2BC0:71:820000:0:0:0:';
-var hits = { m3u: [], epg: [], noLogin: 0, zap: [], about: 0 };
+var hits = { m3u: [], m3uAt: [], epg: [], noLogin: 0, zap: [], about: 0 };
 var tuners = [];
 
 function decodeRef(u) {
@@ -187,6 +187,7 @@ var receiver = http.createServer(function (req, res) {
   if (/^\/web\/services\.m3u/.test(u)) {
     var ref = decodeRef(u);
     hits.m3u.push(ref);
+    hits.m3uAt.push(Date.now());
     res.writeHead(200, { 'Content-Type': 'audio/x-mpegurl' });
     if (ref === POLSKIE) {
       // A receiver with a login names a new session in the addresses of each read.
@@ -326,6 +327,11 @@ step('a receiver with a login is read: its bouquets are the groups, a bare host:
       assert.equal(p.channels, 4);
       assert.equal(p.groups, 3);
       assert.deepEqual(hits.m3u.sort(), [POLSKIE, SPORT, RADIO].sort(), 'each bouquet read once, the radio ones too');
+      hits.m3uAt.slice(1).forEach(function (at, i) {
+        assert.ok(at - hits.m3uAt[i] >= 450, 'half a second between requests, so the receiver is not flooded');
+      });
+      // The pause is checked: the steps after this one do without it.
+      iptv.init({ requestGapMs: 20 });
       assert.equal(fs.statSync(path.join(stateDir, 'iptv', 'config.json')).mode & 511, 384, 'its login is in a 0600 file');
       done();
     });
@@ -478,6 +484,29 @@ step('the relay asks the tuner without the login, and again with the saved one o
       assert.equal(status, 200);
       assert.deepEqual(streamHits.slice(before), [{ path: '/' + TVP_HD, auth: false }, { path: '/' + TVP_HD, auth: true }]);
       done();
+    });
+  });
+});
+
+step('with Always, a tuner\'s channel records from Pause, over the relay already open', function (done) {
+  var at = pl + ':' + tvp.key, ask = { action: 'start', attempt: 'tuner', pl: pl, key: tvp.key };
+  assert.ok(iptv.setTimeshift({ mode: 'always' }).ok);
+  iptv.lease(true, true, true, false, at);
+  iptv.playUrl(pl, tvp.key, true, function (stream) {
+    assert.ok(stream.pauseOnDemand && !stream.timeshift);
+    var live = http.get({ host: '127.0.0.1', port: relayServer.address().port, path: stream.url, agent: false }, function (res) {
+      res.once('data', function () {
+        iptv.pauseLive(ask, function (r) {
+          // No USB stick here: it got as far as recording, from the relay.
+          assert.equal(r.error, 'no-recording');
+          live.abort();
+          liveStreams.splice(0).forEach(function (l) { l.end(); });
+          assert.ok(iptv.setTimeshift({ mode: 'off' }).ok);
+          iptv.lease(false, true, true, false, at);
+          wait(function () { return iptv.tracks(pl, tvp.key) === null; }, function () { done(); });
+        });
+      });
+      liveStreams[liveStreams.length - 1].write(TS_BYTES);
     });
   });
 });

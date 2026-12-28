@@ -74,7 +74,9 @@ function ssMeta(m) {
 function ssModeVisible(m, d) {
   if (m.active) return true;
   if (m.needsHa && !d.haConfigured) return false;
-  if (m.id === 'video' && (!m.available || m.note)) return false;
+  if (m.id === 'video' && !m.available) return false;
+  // One of Glasshouse's own that this TV cannot show. One added on the TV stays, with the reason.
+  if (m.builtin !== false && m.note && !m.needsHa) return false;
   return true;
 }
 
@@ -225,6 +227,8 @@ async function loadScreensavers() {
   q('ss-news-row').hidden = !(active && active.newsFeeds);
   if (active && active.newsFeeds) renderNewsFeeds('ss-news', active.newsFeeds, !locked);
 
+  renderSsSettings(active, locked);
+
   q('ss-video-row').hidden = !(active && active.videoStyle);
   if (active && active.videoStyle) renderSsVideo(active.videoStyle, locked);
 
@@ -264,7 +268,7 @@ async function loadScreensavers() {
   }
   const extraShelf = q('ss-hero-extra');
   if (extraShelf) {
-    extraShelf.hidden = q('ss-news-row').hidden && q('ss-video-row').hidden && (!poolRow || poolRow.hidden);
+    extraShelf.hidden = q('ss-news-row').hidden && q('ss-video-row').hidden && q('ss-set-row').hidden && (!poolRow || poolRow.hidden);
   }
   /* Where LG's screen saver is built differently from ours, the TV has to
      restart its app manager to move between them, and nothing answers until it
@@ -303,7 +307,7 @@ let ssPickKey_ = '';
 function renderSsPick(choices, current, locked) {
   const btn = q('ss-choice'), list = q('ss-pick-list');
   const cur = choices.find(c => c.id === current) || choices[0];
-  btn.innerHTML = (cur.group ? `<span class="grp">${esc(cur.group)}</span>` : '') + esc(cur.label);
+  btn.innerHTML = (cur.group ? `<span class="grp">${esc(cur.groupLabel)}</span>` : '') + esc(cur.label);
   btn.disabled = locked;
   // Rebuilt only when the options or the pick change, so an open list keeps where it is scrolled.
   const key = current + '|' + choices.length + '|' + (choices[0] && choices[0].id);
@@ -313,7 +317,7 @@ function renderSsPick(choices, current, locked) {
   choices.forEach(c => {
     if ((c.group || null) !== group) {
       group = c.group || null;
-      if (group) html += `<div class="ss-pick-head" role="presentation">${esc(group)}</div>`;
+      if (group) html += `<div class="ss-pick-head" role="presentation">${esc(c.groupLabel)}</div>`;
     }
     html += `<div class="ss-pick-opt" role="option" id="ss-opt-${esc(c.id)}" data-id="${esc(c.id)}"
       aria-selected="${c.id === cur.id ? 'true' : 'false'}">${esc(c.label)}</div>`;
@@ -723,6 +727,7 @@ async function pickSsChoice(id) {
   const cur = q('ss-pick-list').querySelector('[aria-selected="true"]');
   if (cur && cur.dataset.id === id) return;
   q('ss-choice').disabled = true;
+  await ssSettingsFlush();
   await sendCommand('screensaverMode', { mode: ssCurrent, choice: id });
   loadScreensavers();
 }
@@ -861,6 +866,7 @@ function renderSsArt(art, locked) {
         : t('ss.art.foldersNone', 'Pictures from a NAS or media server on your network, such as Plex or Jellyfin, over DLNA. None added yet.'))}</div></div>
       <div class="prot-status"><button type="button" class="pill idle" data-fkey="addfolder" onclick="ssArtBrowse()" ${locked || folders.length >= (art.maxFolders || 10) ? 'disabled' : ''}>${esc(t('ss.art.addFolderShort', 'Add folder'))}</button></div>
     </div>`);
+  ssImmichRender(art, locked);
 
   const fill = (id, options, value) => {
     const sel = q(id);
@@ -883,7 +889,7 @@ function renderSsArt(art, locked) {
       : t('ss.art.privacy3', 'Pictures from {sources} are free to show with their credit, which each one’s label carries, and stays on screen where its licence asks. The TV fetches them one at a time, and keeps only the last few and the next one or two.', { sources: museums.join(t('ss.art.and', ' and ')) }));
   }
   if (art.error) where.push(art.error);
-  if (!s.mine && !museums.length && !folders.length) where.push(t('ss.art.nothing', 'Pick your pictures or a collection, or the screen saver has nothing to show.'));
+  if (!s.mine && !museums.length && !folders.length && !ssImmichAlbums(art).length) where.push(t('ss.art.nothing', 'Pick your pictures or a collection, or the screen saver has nothing to show.'));
   q('ss-art-where').textContent = where.join(' ');
   q('frame-modal-sub').textContent = frameSummary(art);
 
@@ -977,6 +983,133 @@ async function ssArtRemoveFolder(key) {
 }
 
 /*
+ * Albums from the owner's Immich server. Its API key is typed here and sent to
+ * the TV once: the TV never sends it back, and the field is emptied with the
+ * form.
+ */
+function ssImmichAlbums(art) {
+  return (art.immich && art.immich.albums) || [];
+}
+
+function ssImmichRender(art, locked) {
+  const im = art.immich;
+  const box = q('ss-art-immich-box');
+  if (!box.hidden && !locked) { q('ss-art-immich').innerHTML = ''; return; }
+  box.hidden = true;
+  box.innerHTML = '';
+  const albums = ssImmichAlbums(art);
+  const dis = locked ? 'disabled' : '';
+  q('ss-art-immich').innerHTML = !im
+    ? `<div class="prot-row">
+      <div class="prot-main"><div class="prot-desc set-desc-only">${esc(t('ss.art.immich.none', 'Albums from your own Immich server.'))}</div></div>
+      <div class="prot-status"><button type="button" class="pill idle" data-fkey="im-add" onclick="ssImmichForm()" ${dis}>${esc(t('home.jellyfinAdd', 'Add'))}</button></div>
+    </div>`
+    : `<div class="prot-row">
+      <div class="prot-main"><div class="prot-title" translate="no">${esc(im.url)}</div>
+        <div class="prot-desc">${esc(albums.length ? albums.map(a => a.name).join(', ') : t('ss.art.immich.unpicked', 'No album picked yet.'))}</div></div>
+      <div class="prot-status">
+        <button type="button" class="pill idle" data-fkey="im-albums" onclick="ssImmichChoose()" ${dis}>${esc(t('ss.art.immich.choose', 'Choose albums'))}</button>
+        <button type="button" class="pill idle" data-fkey="im-remove" onclick="ssImmichRemove()" ${dis}
+        aria-label="${esc(t('ss.art.removeFolder', 'Remove {folder}', { folder: 'Immich' }))}">${esc(t('home.wall.remove', 'Remove'))}</button></div>
+    </div>${im.wide ? `<p class="set-note warn">${esc(t('ss.art.immich.wide', 'This API key can do more than read pictures. One with only album.read, asset.read and asset.view is safer.'))}</p>` : ''}`;
+}
+
+async function ssImmichPost(body) {
+  const res = await fetch(api('/api/art'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ immich: body }) });
+  const r = await res.json();
+  if (!r.ok) throw new Error(r.error || t('common.unknownError', 'unknown error'));
+  return r;
+}
+
+function ssImmichOpen(html) {
+  const box = q('ss-art-immich-box');
+  box.innerHTML = html;
+  box.hidden = false;
+  q('ss-art-immich').innerHTML = '';
+}
+
+function ssImmichClose() {
+  q('ss-art-immich-box').hidden = true;
+  q('ss-art-immich-box').innerHTML = '';
+  if (ssArtState && ssArtState.settings) ssImmichRender(ssArtState, ssArtState.writable === false);
+}
+
+function ssImmichForm(error) {
+  const im = ssArtState && ssArtState.immich;
+  const cancel = esc(t('common.cancel', 'Cancel'));
+  // Escape closes the form, not the dialog around it.
+  ssImmichOpen(`<form onsubmit="event.preventDefault(); ssImmichConnect()" autocomplete="off"
+      onkeydown="if (event.key === 'Escape') { event.stopPropagation(); ssImmichClose(); }">
+      <div class="home-info-field"><label for="ss-im-url">${esc(t('home.jellyfinUrl', 'Server address'))}</label>
+        <div class="home-info-input"><input type="text" id="ss-im-url" value="${esc(im ? im.url : '')}" placeholder="http://192.168.1.10:2283" maxlength="300" autocomplete="off" spellcheck="false" translate="no"></div></div>
+      <div class="home-info-field"><label for="ss-im-key">${esc(t('home.jellyfinKey', 'API key'))}</label>
+        <div class="home-info-input"><input type="password" id="ss-im-key" maxlength="200" autocomplete="new-password" spellcheck="false">
+          <div class="home-info-hint">${esc(t('ss.art.immich.hint', 'Make one in Immich’s account settings with only these permissions: album.read, asset.read and asset.view. The TV keeps it and never shows it again.'))}</div></div></div>
+      <p class="set-note" id="ss-im-note" role="status">${esc(error || '')}</p>
+      <div class="set-actions">
+        <button type="submit" class="pill good" id="ss-im-save">${esc(t('apps.pages.save', 'Save'))}</button>
+        <button type="button" class="pill idle" onclick="ssImmichClose()">${cancel}</button>
+      </div>
+    </form>`);
+  q(im ? 'ss-im-key' : 'ss-im-url').focus();
+}
+
+async function ssImmichConnect() {
+  const key = q('ss-im-key'), note = q('ss-im-note'), save = q('ss-im-save');
+  save.disabled = true;
+  note.textContent = t('ss.art.immich.asking', 'Asking Immich…');
+  try {
+    const r = await ssImmichPost({ connect: { url: q('ss-im-url').value, key: key.value } });
+    key.value = '';
+    ssArtState = Object.assign({}, ssArtState, { immich: r.immich });
+    ssImmichList(r.albums || []);
+  } catch (e) { note.textContent = e.message; save.disabled = false; }
+}
+
+async function ssImmichChoose() {
+  ssImmichOpen(`<p class="set-note" role="status">${esc(t('ss.art.immich.asking', 'Asking Immich…'))}</p>`);
+  // A key that no longer works is asked for again.
+  try { ssImmichList((await ssImmichPost({ list: true })).albums || []); } catch (e) { ssImmichForm(e.message); }
+}
+
+function ssImmichList(albums) {
+  const picked = ssImmichAlbums(ssArtState).map(a => a.id);
+  ssImmichOpen((albums.length
+    ? `<div class="set-crumbs">${esc(t('ss.art.immich.choose', 'Choose albums'))}</div>
+      <div class="ss-pool-box" id="ss-im-list">${albums.map(a => `<label class="ss-pool-item">
+        <input type="checkbox" data-id="${esc(a.id)}" ${picked.includes(a.id) ? 'checked' : ''} onchange="ssImmichLimit()">
+        <span class="ss-pool-name" translate="no">${esc(a.name)} (${Number(a.count)})</span></label>`).join('')}</div>`
+    : `<p class="set-note">${esc(t('ss.art.immich.empty', 'Immich has no albums for this key.'))}</p>`) +
+    `<div class="set-actions">
+      ${albums.length ? `<button type="button" class="pill good" onclick="ssImmichSave()">${esc(t('apps.pages.save', 'Save'))}</button>` : ''}
+      <button type="button" class="pill idle" onclick="ssImmichForm()">${esc(t('ss.art.immich.changeKey', 'Change API key'))}</button>
+      <button type="button" class="pill idle" onclick="ssImmichClose()">${esc(t('common.cancel', 'Cancel'))}</button>
+    </div>`);
+  ssImmichLimit();
+}
+
+function ssImmichPicked() {
+  return Array.from(document.querySelectorAll('#ss-im-list input:checked')).map(i => i.dataset.id);
+}
+
+// No more ticks once as many albums as can be shown have one.
+function ssImmichLimit() {
+  const full = ssImmichPicked().length >= ((ssArtState.immich || {}).max || 20);
+  document.querySelectorAll('#ss-im-list input').forEach(i => { i.disabled = full && !i.checked; });
+}
+
+async function ssImmichSave() {
+  try { await ssImmichPost({ albums: ssImmichPicked() }); } catch (e) { showErr(e.message); return; }
+  ssImmichClose();
+  frameChanged();
+}
+
+async function ssImmichRemove() {
+  try { await ssImmichPost({ forget: true }); } catch (e) { showErr(e.message); }
+  frameChanged();
+}
+
+/*
  * What the picture frame shows now, with Previous and Next, which it takes up
  * within a couple of seconds; offered only while it is on screen, as the
  * screen saver or the No Signal screen. Kept up to date while the row shows.
@@ -986,8 +1119,9 @@ function renderSsArtNow(art, box) {
   const writable = art.writable !== undefined ? art.writable : ssWritable;
   const cur = art.current;
   const info = (cur && cur.info) || {};
+  const day = info.day ? new Date(info.day + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : info.date;
   const words = cur
-    ? [info.title || t('ss.art.yours', 'One of your pictures'), [info.artist, info.date].filter(Boolean).join(', '), info.credit].filter(Boolean)
+    ? [info.title || t('ss.art.yours', 'One of your pictures'), [info.artist, day].filter(Boolean).join(', '), info.credit].filter(Boolean)
     : [];
   const key = JSON.stringify([cur && cur.id, art.showing, art.canGoBack, writable]);
   if (box.dataset.key === key) return;
@@ -1018,7 +1152,7 @@ function frameShowNow(art) {
 function frameSummary(art) {
   const s = art.settings || {};
   const names = (art.collections || []).filter(c => c.on).map(c => c.label)
-    .concat((art.folders || []).map(f => f.title || f.server));
+    .concat((art.folders || []).map(f => f.title || f.server), ssImmichAlbums(art).map(a => a.name));
   if (s.mine && (art.pictures || []).length) names.unshift(t('ss.art.mine', 'Your pictures'));
   if (!names.length) return t('ss.art.nothing', 'Pick your pictures or a collection, or the screen saver has nothing to show.');
   const from = names.length > 3
@@ -1149,6 +1283,7 @@ function closeFrameSettings() {
   setModalClose(q('frame-modal'));
   q('ss-art-browse').hidden = true;
   ssArtPath = [];
+  ssImmichClose();
   ssArtLabelId = null;
   ssArtLabelRender(ssArtState, false);
 }

@@ -63,7 +63,8 @@
       aliases: ['gsr', 'burn-in', 'burn in', 'image retention', 'dimming', 'static image', 'stationary', 'hud', 'heads up display', 'global stress reduction', 'panel protection'],
       searchText: 'Global Stress Reduction GSR Dims the whole screen when it detects a stationary element',
       selector: '[data-oled="gsr"]',
-      fallbackId: 'oled-rows'
+      fallbackId: 'oled-rows',
+      when: () => !(typeof oledSettable === 'object' && oledSettable && !oledSettable.includes('gsr'))
     },
     {
       key: 'oled:tpc',
@@ -73,7 +74,8 @@
       aliases: ['tpc', 'asbl', 'abl', 'burn-in', 'burn in', 'dimming', 'brightness', 'peak brightness', 'automatic brightness', 'temporal peak control', 'auto static brightness limiter'],
       searchText: 'Temporal Peak Control TPC ASBL Lowers overall brightness when a bright image is held',
       selector: '[data-oled="tpc"]',
-      fallbackId: 'oled-rows'
+      fallbackId: 'oled-rows',
+      when: () => !(typeof oledSettable === 'object' && oledSettable && !oledSettable.includes('tpc'))
     },
     {
       key: 'oled:screenShift',
@@ -557,6 +559,8 @@
     if (iptvSub && typeof setIptvSubView === 'function') setIptvSubView(iptvSub.getAttribute('data-iptv-sub'));
     const appsSub = item.target && item.target.closest ? item.target.closest('[data-apps-sub]') : null;
     if (appsSub && typeof setAppsSubView === 'function') setAppsSubView(appsSub.getAttribute('data-apps-sub'));
+    const inputsSub = item.target && item.target.closest ? item.target.closest('[data-inputs-top-panel]') : null;
+    if (inputsSub) setInputsTopView(inputsSub.getAttribute('data-inputs-top-panel'));
     const metricsSub = item.target && item.target.closest ? item.target.closest('[data-metrics-sub]') : null;
     if (metricsSub && typeof setMetricsSubView === 'function') setMetricsSubView(metricsSub.getAttribute('data-metrics-sub'));
     const serverSub = item.target && item.target.closest ? item.target.closest('[data-server-sub]') : null;

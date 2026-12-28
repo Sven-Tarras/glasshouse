@@ -55,6 +55,14 @@ later Glasshouse gives LG's Home its place back (on webOS 3 and 4 it
 opens the launcher again from its start page first). Show other content in an
 `<iframe>`, or open it as an app.
 
+**Draw for 1920x1080.** LG draws web apps at 1920x1080 or 1280x720, on 4K TVs
+too; 4K is for video
+([LG's page](https://webostv.developer.lge.com/develop/specifications/app-resolution)).
+Another `resolution` in an app's `appinfo.json` does not change that.
+On a TV that is not 4K, from webOS 3, Glasshouse opens your page at 1280x720.
+Sizes in `vw` and `vh` fit both; a page in fixed pixels needs scaling to
+`window.innerWidth`.
+
 **Write for the oldest browser it should run on.** The page runs in the TV's
 own browser engine: Chromium 38 on webOS 3 and 4 (53 from webOS 4.10), 68 on
 webOS 5, and newer after that
@@ -155,7 +163,9 @@ the address of a helper on the owner's network.
       "options": [ { "value": "c", "label": "Celsius" }, { "value": "f", "label": "Fahrenheit" } ],
       "default": "c" },
     { "key": "clock24", "type": "toggle", "label": "24-hour clock", "default": true },
-    { "key": "rows", "type": "number", "label": "Rows of apps", "min": 1, "max": 4, "step": 1, "default": 2 }
+    { "key": "rows", "type": "number", "label": "Rows of apps", "min": 1, "max": 4, "step": 1, "default": 2 },
+    { "key": "size", "type": "number", "slider": true, "label": "Tile size", "group": "Tiles", "min": 80, "max": 120, "step": 5, "unit": "%", "default": 100 },
+    { "key": "edge", "type": "color", "label": "Tile outline", "group": "Tiles", "default": "#c9a227" }
   ]
 }
 ```
@@ -166,16 +176,24 @@ Each setting has:
   key the value is kept under.
 * `type`: `toggle` (true or false), `select` (one of `options`, each
   `{ value, label }` with a string `value`), `number` (with optional `min`,
-  `max` and `step`) or `text` (with optional `maxLength`, up to 500 and 200
-  if left out, and `placeholder`).
+  `max`, `step` and `unit`, up to 8 characters shown after it), `color`
+  (`#` and six lowercase hex digits) or `text` (with optional `maxLength`, up
+  to 500 and 200 if left out, and `placeholder`).
+* `slider`: `true` shows a `number` with a `min` and a `max` as a slider.
+* `group`: a heading to put it under, as text or translations. Those without
+  one come first.
 * `label`, and optionally `help`: text, or an object of translations by
   language code with English (`en`) required. The dashboard uses the one for
   its own language where there is one, and English otherwise.
 * `default`: used until the owner changes it. Left out, it is false, the first
-  option, `min` or 0, or empty text.
+  option, `min` or 0, white, or empty text.
 
 Up to 30 settings are shown. One that does not follow these rules is left
 out, so check the dashboard after adding one.
+
+`color`, `slider`, `unit` and `group` came after Glasshouse 0.196. An older one
+leaves a `color` out, so have a color to fall back on, and shows a slider as a
+box to type in.
 
 Read the values with `Glasshouse.storage.get` or `.all`: a setting the owner
 has not changed reads as its default. `Glasshouse.storage.onChange` says when
@@ -358,10 +376,11 @@ behind them may change.
 `Glasshouse.weather(cb)`
 :   The TV's cached weather from Glasshouse Home's weather setting, as
     `{ condition, temp, city, unit, high, low, rain }`, or `null` when weather is
-    not configured or has not been fetched yet. `unit` is `'C'` or `'F'`. `high`
+    not configured or has not been fetched yet. `unit` is `'C'` or `'F'`, as the owner chose. `high`
     and `low` are today's highest and lowest temperature in that unit, and `rain`
-    is today's highest chance of rain in percent. These four are `null` when the
-    weather comes from Home Assistant, and missing on versions before 8.
+    is today's highest chance of rain in percent. The last three are
+    `null` when the weather comes from Home Assistant, and `unit` is where the
+    automation does not send it. All four are missing on versions before 8.
 
 `Glasshouse.ha.entities(cb)`
 :   The Home Assistant entities the owner added to the Home Assistant bar, as a

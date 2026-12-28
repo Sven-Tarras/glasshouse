@@ -68,6 +68,29 @@ test('the first read starts arecord on the App capture device', function () {
   assert.ok(spawned[0].indexOf('hw:0,10') !== -1, 'reads hw:0,10: ' + spawned[0].join(' '));
 });
 
+test('a waveform is asked for by column, 5 ms each', function () {
+  assert.strictEqual(audiolevels.wave(NaN).cols, undefined, 'none before any sound');
+  play(tone(60, 0.5, 1, 0));
+  var loud = audiolevels.wave(NaN);
+  assert.strictEqual(loud.ms, 5);
+  assert.ok(Math.abs(loud.cols.length / 2 - 200) <= 1, loud.cols.length / 2 + ' columns in a second');
+  assert.ok(Math.abs(loud.at + loud.cols.length / 2 * 5 - clock) < 6, 'the last ends now');
+  var tallest = function (r) { var most = 0; for (var i = 0; i < r.cols.length; i += 2) most = Math.max(most, parseInt(r.cols.substr(i, 2), 16)); return most; };
+  assert.ok(tallest(loud) > 200, 'loud is tall: ' + tallest(loud));
+  var since = loud.from + loud.cols.length / 2;
+  assert.strictEqual(audiolevels.wave(since).cols, undefined, 'nothing new');
+  play(tone(60, 0.1, 0.1, 0));
+  var soft = audiolevels.wave(since);
+  assert.strictEqual(soft.from, since);
+  assert.ok(Math.abs(soft.cols.length / 2 - 20) <= 1);
+  assert.ok(tallest({ cols: soft.cols.substr(4) }) < 60, 'and soft beside it is low: ' + soft.cols);
+  play(tone(60, 0.5, 5, 0));
+  assert.strictEqual(audiolevels.wave(since).cols.length / 2, 600, 'three seconds are kept');
+  audiolevels.stop();
+  audiolevels.read();
+  spawned.pop();
+});
+
 test('a 100 Hz tone fills the 80-160 Hz band and is not silent', function () {
   play(tone(100, 0.5, 1.5, 0));
   var s = audiolevels.read();

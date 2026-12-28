@@ -8,6 +8,8 @@ var zlib = require('zlib');
 var crypto = require('crypto');
 var http = require('http');
 var say = require('./say');
+var fastscreen = require('./fastscreen');
+var fullscreen = require('./fullscreen');
 var routesHome = require('./routes-home');
 var routesMedia = require('./routes-media');
 var routesHa = require('./routes-ha');
@@ -53,7 +55,7 @@ var MIME = {
   '.otf': 'font/otf', '.ttf': 'font/ttf', '.woff2': 'font/woff2',
   '.css': 'text/css; charset=utf-8', '.js': 'application/javascript',
   '.json': 'application/json; charset=utf-8',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml'
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.mp4': 'video/mp4'
 };
 
 /**
@@ -245,6 +247,8 @@ var HANDOFF_MS = 10 * 60 * 1000;
 var UI_HTML = null;
 var UI_HTML_GZ = null;
 var UI_ETAG = null;
+// Put together at the first request, where node cannot keep the page gzipped between starts (loadUI).
+var uiLater = false;
 // Where the gzipped page is kept between starts (loadUI), or null for none.
 var uiCacheDir = null;
 var UI_MISSING = 'ui.html';   // the file named by the missing-assets page
@@ -301,8 +305,9 @@ function setupPending() {
  * Settings the dashboard is allowed to write. Security-sensitive settings in
  * config.json (port, host, allowControl, allowPower, token, readToken) stay file-only:
  * those decide who may reach this server at all, and a UI that can widen its
- * own exposure defeats the point of setting them. The one exception is host,
- * from the TV itself during setup - see setNetworkAccess. Experimental feature
+ * own exposure defeats the point of setting them. The exceptions are host,
+ * from the TV itself during setup - see setNetworkAccess - and readToken, which
+ * whoever holds token can generate or remove - see setReadToken. Experimental feature
  * toggles (allowTileHiding, allowExperimentalScreensavers), allowNetworkDebugger and
  * prometheus.enabled are writable from the Server tab, and iconServer from the
  * MQTT tab: its port answers nothing but the icons the dashboard serves.
@@ -462,7 +467,7 @@ function handleSonos(req, res) {
         sonosChanging = false;
         if (err) return reply(500, 'save');
         config.sonos = next;
-        if (remoteKeysModule) remoteKeysModule.sonosChanged();
+        if (remoteKeysModule) remoteKeysModule.soundSystemChanged();
         status(next || {});
       });
     }
@@ -678,6 +683,23 @@ function setNetworkAccess(open, cb) {
     if (!configFilePath) return cb(new Error('no config file path configured'));
     writeJsonAtomic(configFilePath, file, parseInt('600', 8));
   } catch (err) { return cb(err); }
+  cb(null);
+}
+
+/*
+ * Saves the read token, or takes it out of config.json where value is ''.
+ * In use at once, with no restart: readAuthed compares with config.
+ */
+function setReadToken(value, cb) {
+  var file = readConfigFile();
+  if (!file) return cb(unreadableConfigError());
+  if (value) file.readToken = value;
+  else delete file.readToken;
+  try {
+    if (!configFilePath) return cb(new Error('no config file path configured'));
+    writeJsonAtomic(configFilePath, file, parseInt('600', 8));
+  } catch (err) { return cb(err); }
+  config.readToken = value;
   cb(null);
 }
 
@@ -1058,7 +1080,15 @@ function readJsonSafe(f) {
 
 // Called only where something will serve it: not with the web dashboard off,
 // nor for a one-shot run such as --update.
-function loadUI() {
+function loadUI(now) {
+  /*
+   * Node 0.10 has no gzipSync, so it can keep nothing between starts. Putting the
+   * page together took 0.4 s of each start on a 55EG910V (webOS 2.2.3), with the
+   * whole text held after, for a dashboard that may not be opened. So it waits for
+   * the first request.
+   */
+  uiLater = now !== true && typeof zlib.gzipSync !== 'function';
+  if (uiLater) return;
   var f = assetPath('ui.html');
   if (!f) {
     console.error('assets: ui.html not found in ' + assetDirsList.join(', ') +
@@ -1119,9 +1149,13 @@ function updateSummary() {
   s.appAutoUpdate = controlsModule && controlsModule.appAutoUpdate ? controlsModule.appAutoUpdate() : null;
   s.devtools = devtools.status();
   s.allowNetworkDebugger = !!(config && config.allowNetworkDebugger);
-  s.allowTileHiding = !!(appsModule && appsModule.tileHidingAllowed && appsModule.tileHidingAllowed());
+  // null where the TV has no way to hide them (webOS 10 and later), and the switch is left out.
+  s.allowTileHiding = appsModule && appsModule.tileHidingPossible && !appsModule.tileHidingPossible() ? null
+    : !!(appsModule && appsModule.tileHidingAllowed && appsModule.tileHidingAllowed());
   s.allowExperimentalScreensavers = !!(screensaversModule && screensaversModule.allowedAnyway && screensaversModule.allowedAnyway());
   s.palmbus = palmbusInfoFn ? palmbusInfoFn() : null;
+  s.screen120 = fastscreen.status();
+  s.fastFullscreen = fullscreen.status();
   s.pointer = {
     supported: !!(pointerModule && pointerModule.isSupported()),
     enabled: !!(pointerModule && pointerModule.isEnabled()),
@@ -1290,6 +1324,35 @@ function handleSignIn(req, res, u) {
       return reply({ ok: true }, signin.cookie(''));
     }
     reply({ ok: false, error: 'action' });
+  });
+}
+
+/*
+ * The read token. GET /api/token/read says whether there is one, never what it
+ * is; POST .../generate makes one, in place of any before it, and gives it back
+ * this once; POST .../remove takes it away.
+ *
+ * Changing it needs the main token itself. A browser signed in with the
+ * password and the TV's own requests are refused: a read token outlasts a
+ * change of password, and any app on the TV comes from 127.0.0.1.
+ */
+function handleReadToken(req, res, u, pathname) {
+  var holdsToken = !!config.token && carriesToken(u.query, req);
+  if (pathname === '/api/token/read') {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, JSON.stringify({ ok: false, error: 'GET only' }));
+    return send(res, 200, JSON.stringify({ ok: true, exists: !!config.readToken,
+      writable: !!config.allowControl && holdsToken, needsToken: !!config.allowControl && !holdsToken }));
+  }
+  if (req.method !== 'POST') return send(res, 405, JSON.stringify({ ok: false, error: 'POST only' }));
+  if (!holdsToken) return send(res, 401, JSON.stringify({ ok: false, error: 'bad or missing token' }));
+  if (!config.allowControl) return send(res, 403, JSON.stringify({ ok: false, error: msg('srv.controlsOff', 'controls disabled in config') }));
+  readJsonBody(req, res, function () {
+    var made = pathname === '/api/token/read/generate' ? crypto.randomBytes(16).toString('hex') : '';
+    setReadToken(made, function (err) {
+      if (err) return send(res, 500, JSON.stringify({ ok: false, error: 'could not save setting: ' + err.message }));
+      console.log('security: read token ' + (made ? 'generated' : 'removed') + ' from the dashboard');
+      send(res, 200, JSON.stringify(made ? { ok: true, readToken: made } : { ok: true }));
+    });
   });
 }
 
@@ -1753,6 +1816,7 @@ var NOT_HANDLED = {};
 function handleStaticRoute(req, res, u, pathname) {
   if (pathname === '/' || pathname === '/index.html') {
     if (signin.on() && !authed(u.query, req)) return sendSignInPage(res);
+    if (uiLater) loadUI(true);
     if (UI_HTML || UI_HTML_GZ) {
       var gzip = !!UI_HTML_GZ && acceptsGzip(req.headers && req.headers['accept-encoding']);
       // no-cache, not no-store: the browser keeps the page and asks each
@@ -1825,6 +1889,35 @@ function handleStaticRoute(req, res, u, pathname) {
       res.writeHead(200, launcherHeaders);
       if (req.method === 'HEAD') return res.end();
       fs.createReadStream(hit.file).on('error', function () { res.end(); }).pipe(res);
+    });
+  }
+
+  /*
+   * An added screen saver's preview page (lib/screensavers), shown in a
+   * sandboxed frame on the Screensaver tab. The sandbox in the header holds
+   * where the address is opened by itself too: the page has an origin of its
+   * own and may connect to nothing, so it can neither read nor control the TV.
+   * No token is asked for, as the page's own requests for its pictures cannot
+   * carry one, and its files are what anyone can download with the saver.
+   */
+  if (pathname.indexOf('/saver-preview/') === 0 && screensaversModule && (req.method === 'GET' || req.method === 'HEAD')) {
+    var spParts = pathname.slice('/saver-preview/'.length).split('/');
+    var spFile = screensaversModule.previewPageFile(spParts.shift() || '', spParts.join('/'));
+    if (!spFile) return send(res, 404, JSON.stringify({ ok: false, error: 'not found' }));
+    return fs.readFile(spFile, function (spErr, spBuf) {
+      if (spErr) return send(res, 404, JSON.stringify({ ok: false, error: 'not found' }));
+      res.writeHead(200, {
+        'Content-Type': MIME[path.extname(spFile).toLowerCase()],
+        'Content-Length': spBuf.length,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+        // A font is only loaded across origins with this, and the page's is its own.
+        'Access-Control-Allow-Origin': '*',
+        'Content-Security-Policy': "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-inline'; " +
+          "style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; base-uri 'none'; form-action 'none'"
+      });
+      res.end(req.method === 'HEAD' ? undefined : spBuf);
     });
   }
 
@@ -1962,6 +2055,10 @@ function handleRequest(req, res) {
     readOnly = true;
     // The read token never sees unredacted logs.
     if (pathname === '/api/logs' || pathname === '/api/logs/power-timeouts') u.query.redact = '1';
+  }
+
+  if (pathname === '/api/token/read' || pathname === '/api/token/read/generate' || pathname === '/api/token/read/remove') {
+    return handleReadToken(req, res, u, pathname);
   }
 
   if (pathname === '/api/caps') {

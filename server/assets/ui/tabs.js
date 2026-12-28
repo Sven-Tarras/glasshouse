@@ -107,7 +107,7 @@ function showTab(name) {
   if (!remoteView) { try { localStorage.setItem('tab', name); } catch (e) { /* private window */ } }
   relayout(false);   // the panel just became measurable
   cfgPollStatus(name === 'mqtt');
-  if (name === 'metrics') loadHdmiOnce();
+  if (name === 'metrics') drawOverview();
   watchPolling(name === 'metrics');
   if (typeof cpuPanelOpen === 'function') {
     if (cpuPanelOpen()) { loadProcesses(); startCpuPolling(); }
@@ -124,6 +124,7 @@ function showTab(name) {
   if (name === 'server') checkOnOpen();
   if (name === 'server') loadTvApp();
   if (name === 'server') loadSsh();
+  if (name === 'server') loadReadToken();
   if (name === 'oledcare') loadOledCare();
   if (name === 'appearance') loadAppearance();
   if (name === 'home') loadHome();

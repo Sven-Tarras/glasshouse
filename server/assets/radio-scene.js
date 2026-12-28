@@ -1,5 +1,6 @@
 /*
- * radio-scene.js - the wireframe glasshouse behind the radio screen's words
+ * radio-scene.js - the drawings behind the radio screen's words: a wireframe
+ * glasshouse, and a scrolling waveform (further down)
  *
  * A glasshouse on a wire ground, drawn by the TV's graphics chip (WebGL 1).
  * Where the TV lets its sound be read (/api/audio/levels), each bay of the
@@ -7,11 +8,12 @@
  * other, the frame flashes on the beat, and rings run out from the walls. The
  * beat is told ahead from the tempo once that is known, so that it is on time
  * and not late by the time a reading takes. Elsewhere, or in silence, a slow light passes through the house and slow rings leave it.
- * Loaded by home-iptv-ui.js once this radio screen is chosen. Strict ES5.
+ * Loaded by home-iptv-ui.js once one of these radio screens is chosen. Strict ES5.
  *
- * RadioScene.start(canvas, { hidden: function, light: function }) gives { stop },
+ * RadioScene.start(canvas, { look: 'wireframe' or 'waveform', hidden: function, still: function }) gives { stop },
  * or null where the TV cannot draw it. Nothing is drawn or asked for while
- * hidden() is true, and half as often while light() is.
+ * hidden() is true. While still() is, the last picture stays and the sound is
+ * followed, so that it goes on in time with the music.
  */
 (function () {
   'use strict';
@@ -26,6 +28,13 @@
   var SHOW_MS = 40;
   // A TV that cannot draw at every refresh (this slow over SLOW_FRAMES, twice) draws at every second one, evenly.
   var SLOW_MS = 22, SLOW_FRAMES = 90;
+  // The waveform: COLUMNS kept, ACROSS of them on screen, 5 ms each. Its middle, of half the screen, and the most it
+  // rises from there, in lines of 1080.
+  var COLUMNS = 2048, ACROSS = 1920, WAVE_AT = 0.26, WAVE_TALL = 260;
+  // Where its sound is only known once it is heard, it is asked for this often, to stay close behind.
+  var WAVE_POLL_MS = 30;
+  // The most the waveform may be behind the sound, and a step in its time that is a break and not a correction.
+  var LATEST_MS = 500, BREAK_MS = 100;
   // Answers without sound, or refused, before the screen moves by itself.
   var QUIET_POLLS = 30, REFUSED_POLLS = 3, ASK_AGAIN_MS = 30000, SAVER_ASK_MS = 1000;
 
@@ -175,6 +184,15 @@
     return b;
   }
 
+  function askLevels(query, answer) {
+    var x = new XMLHttpRequest();
+    x.open('GET', '/api/audio/levels?for=' + query, true);
+    x.timeout = 2000;
+    x.onload = function () { var r = null; try { r = JSON.parse(x.responseText); } catch (e) {} answer(r); };
+    x.onerror = x.ontimeout = function () { answer(null); };
+    x.send();
+  }
+
   // The TV's sound: bands and level from 0 to 1, or by itself while there is none to read.
   function listener() {
     var bands = [], usual = [], level = 0, heard = false, music = null, beats = -1, struck = false, lastBeat = null, quiet = 0, refused = 0, waiting = false, askAt = 0, covered = false, stopped = false;
@@ -224,12 +242,7 @@
         if (waiting || now < askAt) return;
         waiting = true;
         askAt = now + POLL_MS;
-        var x = new XMLHttpRequest();
-        x.open('GET', '/api/audio/levels?for=radio', true);
-        x.timeout = 2000;
-        x.onload = function () { var r = null; try { r = JSON.parse(x.responseText); } catch (e) {} answer(r); };
-        x.onerror = x.ontimeout = function () { answer(null); };
-        x.send();
+        askLevels('radio', answer);
       },
       band: function (i, seconds) {
         if (heard) return Math.min(1.25, Math.pow(Math.max(0, Math.min(1, bands[i])), 1.6) * 0.7 + Math.max(0, bands[i] - usual[i]) * 1.5);
@@ -259,20 +272,14 @@
     };
   }
 
-  function start(canvas, opts) {
-    var gl = null, how = { alpha: false, antialias: false, depth: false, stencil: false };
-    try { gl = canvas.getContext('webgl', how) || canvas.getContext('experimental-webgl', how); } catch (e) {}
-    if (!gl) return null;
+  // Each drawing gives its sound, move(ms) and draw().
+  function glasshouse(gl, canvas) {
     var lines = program(gl, LINE_V, LINE_F, ['aFrom', 'aTo', 'aLine']), panes = program(gl, GLASS_V, GLASS_F, ['aPane']);
     if (!lines || !panes) return null;
     var m = model(), count = m.order.length, corners = m.glass.length / 4;
     var ends = buffer(gl, gl.ARRAY_BUFFER, m.ends), glass = buffer(gl, gl.ARRAY_BUFFER, m.glass);
     buffer(gl, gl.ELEMENT_ARRAY_BUFFER, m.order);
     m = null;
-    gl.disable(gl.DEPTH_TEST);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE); // light on black
-    gl.clearColor(0, 0, 0, 1);
     var spots = {};
     [lines, panes].forEach(function (p, i) {
       ['uTurn', 'uTilt', 'uShift', 'uAspect', 'uRing', 'uSize', 'uBuilt', 'uPulse', 'uInk', 'uBand'].forEach(function (n) { spots[n + i] = gl.getUniformLocation(p, n); });
@@ -280,11 +287,7 @@
     for (var a = 0; a < 3; a++) gl.enableVertexAttribArray(a);
 
     var sound = listener(), bands = new Float32Array(BAYS), rings = new Float32Array(RINGS), past = new Float32Array(RINGS + 1);
-    var frame = 0, timer = null, last = 0, seconds = 0, ringAt = 0, base = 0, level = 0, pulse = 0, stopped = false, drawn = 0;
-    // Every second refresh is let go: found too slow, or asked to be light. Frames and time counted towards the first.
-    var half = false, odd = false, counted = 0, took = 0, slow = 0;
-    // The usual time between frames, and how far the movement is behind the clock.
-    var step = 0, behind = 0;
+    var seconds = 0, ringAt = 0, base = 0, level = 0, pulse = 0;
 
     function common(i) {
       var turn = 0.62 + seconds * 0.07;
@@ -299,8 +302,6 @@
     }
 
     function draw() {
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.clear(gl.COLOR_BUFFER_BIT);
       gl.useProgram(panes);
       common(1);
       gl.uniform1fv(spots.uBand1, bands);
@@ -320,7 +321,6 @@
       gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 40, 12);
       gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 40, 24);
       gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
-      drawn++;
     }
 
     function move(gone) {
@@ -347,26 +347,229 @@
       rings[0] = lift;
       for (i = 1; i < RINGS; i++) rings[i] = (past[i - 1] * part + past[i] * (1 - part)) * (1 - i / RINGS * 0.55);
     }
+    return { sound: sound, move: move, draw: draw };
+  }
+
+  /*
+   * The waveform: nearly ten seconds of what was heard, as one thin line going
+   * from right to left and its mirror image below. A thin line in one colour
+   * is little for the chip to paint: three colours filled in ran at 50 uneven
+   * frames a second on an OLED65B8SLC (webOS 4.4.3). Each column is four points
+   * across the line, clear, lit, lit and clear, so its edges are soft however
+   * far it has moved, and nothing in it is as thin as a dot of the screen.
+   */
+  var WAVE_V = [
+    'attribute vec2 aAt;', // which column, and how lit
+    'attribute float aHeight;',
+    'uniform float uFrom, uSide, uMiddle, uShown;',
+    'varying float vInk;',
+    'void main() {',
+    '  float x = 1.0 + (aAt.x + uFrom) / ' + ACROSS + '.0;',
+    // The newest is the brightest.
+    '  vInk = aAt.y * uShown * mix(0.18, 1.0, smoothstep(0.0, 0.9, x));',
+    '  gl_Position = vec4(x * 2.0 - 1.0, uMiddle + uSide * aHeight / 540.0, 0.0, 1.0);',
+    '}'
+  ].join('\n');
+  var WAVE_F = [
+    'precision mediump float;',
+    'varying float vInk;',
+    'void main() { gl_FragColor = vec4(vec3(0.93, 0.91, 0.87) * vInk, 1.0); }'
+  ].join('\n');
+  // Half the line's width out to where it is clear, and to where it is fully lit.
+  var CLEAR = 2.1, LIT = 0.6;
+  // How far a column's height is smoothed over its neighbours, and what part of it is left a column later.
+  var SMOOTH = 9, FALL = Math.exp(-5 / 40);
+
+  // The TV's sound as columns, each heard 5 ms after the one before. A slow swell where it cannot be read.
+  function history() {
+    var MS = 5, points = new Float32Array((COLUMNS + 1) * 4), loud = new Float32Array(COLUMNS), high = new Float32Array(COLUMNS);
+    // Columns made (it starts with a screen of silence), when the first was heard, and how far behind the sound to draw.
+    var made = COLUMNS, start = null, late = 0, last = 0, weights = [], fresh = 0;
+    var since = NaN, waiting = false, askAt = 0, refused = 0, alone = false, heard = false, covered = false, stopped = false;
+    for (var w = -SMOOTH, all = 0; w <= SMOOTH; w++) all += weights[w + SMOOTH] = Math.exp(-w * w / 24.5);
+    weights = weights.map(function (v) { return v / all; });
+    // Quick to rise with a beat, and softer to fall.
+    function push(v) {
+      last = Math.max(v, last * FALL);
+      loud[made++ % COLUMNS] = last;
+    }
+    // A column that is not there yet is as the last one was, until it is.
+    function of(list, n) { return list[Math.max(made - COLUMNS, Math.min(made - 1, n)) % COLUMNS]; }
+    // How high the line's edge is, reach from its middle: a pen of that size along the heights.
+    function edge(n, reach, side) {
+      var best = -1e9;
+      for (var i = -3; i <= 3; i++) {
+        var off = i / 3 * 0.97 * reach, near = Math.floor(off), part = off - near;
+        var y = of(high, n + near) * (1 - part) + of(high, n + near + 1) * part;
+        best = Math.max(best, side * y + Math.sqrt(reach * reach - off * off));
+      }
+      return Math.max(0, side * best);
+    }
+    // Works out the columns that are new, and those whose neighbours are, and hands over what changed.
+    function shape(changed) {
+      if (fresh === made) return;
+      var from = Math.max(made - COLUMNS, fresh - SMOOTH), n, i;
+      for (n = from; n < made; n++) {
+        var sum = 0;
+        for (i = -SMOOTH; i <= SMOOTH; i++) sum += weights[i + SMOOTH] * of(loud, n + i);
+        high[n % COLUMNS] = Math.pow(sum, 1.7) * WAVE_TALL;
+      }
+      from = Math.max(made - COLUMNS, from - 3);
+      for (n = from; n < made; n++) {
+        var slot = n % COLUMNS, four = [edge(n, CLEAR, 1), edge(n, LIT, 1), edge(n, LIT, -1), edge(n, CLEAR, -1)];
+        points.set(four, slot * 4);
+        // The first is there again after the last, for the line to go on to.
+        if (!slot) points.set(four, COLUMNS * 4);
+      }
+      fresh = made;
+      var a = from % COLUMNS, b = (made - 1) % COLUMNS;
+      if (!a || a > b) changed(0, points); else changed(a * 16, points.subarray(a * 4, (b + 1) * 4));
+    }
+    function answer(r) {
+      waiting = false;
+      if (stopped) return;
+      var now = Date.now();
+      covered = !!(r && r.saver);
+      if (covered) { askAt = now + SAVER_ASK_MS; return; }
+      if (!r || !r.ok) {
+        heard = false;
+        if (++refused >= REFUSED_POLLS * (r && !r.error ? 8 : 1)) { refused = 0; alone = true; askAt = now + ASK_AGAIN_MS; }
+        return;
+      }
+      refused = 0;
+      heard = !r.silent;
+      if (!r.cols) return;
+      alone = false;
+      if (start === null) start = r.at - made * MS;
+      // Until now there was only this much to draw.
+      late = Math.max(0, Math.min(LATEST_MS, Math.max(late - 1, now + SHOW_MS + MS - start - made * MS)));
+      var gap = r.at - start - made * MS;
+      if (Math.abs(gap) > BREAK_MS) {
+        for (var n = Math.min(COLUMNS, Math.round(gap / MS)); n > 0; n--) push(0);
+        start = r.at - made * MS;
+        late = 0;
+      } else start += gap * 0.1;
+      for (var i = 0; i + 2 <= r.cols.length; i += 2) push(parseInt(r.cols.substr(i, 2), 16) / 255);
+      since = r.from + r.cols.length / 2;
+    }
+    return {
+      ask: function (now) {
+        if (waiting || now < askAt) return;
+        waiting = true;
+        askAt = now + (late ? WAVE_POLL_MS : POLL_MS);
+        askLevels('wave&since=' + since, answer);
+      },
+      reach: function (now) {
+        if (!alone) return;
+        if (start === null || now - start - made * MS > COLUMNS * MS) start = now - made * MS;
+        while (start + made * MS < now) {
+          var n = made - COLUMNS;
+          push(Math.pow(Math.sin(n * 0.0035), 2) * (0.5 + 0.1 * Math.sin(n * 0.09)));
+        }
+      },
+      // The column heard at this time.
+      column: function (now) { return start === null ? made : (now - start) / MS; },
+      late: function () { return late; },
+      made: function () { return made; },
+      points: points,
+      shape: shape,
+      covered: function () { return covered; },
+      heard: function () { return heard; },
+      stop: function () { stopped = true; }
+    };
+  }
+
+  function waveform(gl, canvas) {
+    var wave = program(gl, WAVE_V, WAVE_F, ['aAt', 'aHeight']);
+    if (!wave) return null;
+    var sound = history(), at = new Float32Array((COLUMNS + 1) * 8), joins = new Uint16Array(COLUMNS * 18), spots = {};
+    for (var c = 0; c <= COLUMNS; c++) at.set([c, 0, c, 1, c, 1, c, 0], c * 8);
+    for (c = 0; c < COLUMNS; c++) for (var k = 0; k < 3; k++) {
+      var p = c * 4 + k;
+      joins.set([p, p + 1, p + 4, p + 4, p + 1, p + 5], c * 18 + k * 6);
+    }
+    var places = buffer(gl, gl.ARRAY_BUFFER, at), heights = buffer(gl, gl.ARRAY_BUFFER, sound.points);
+    buffer(gl, gl.ELEMENT_ARRAY_BUFFER, joins);
+    ['uFrom', 'uSide', 'uMiddle', 'uShown'].forEach(function (n) { spots[n] = gl.getUniformLocation(wave, n); });
+    var seconds = 0, pen = null, late = 0;
+
+    function move(gone) {
+      seconds += gone / 1000;
+      late += (sound.late() - late) * Math.min(1, gone / 400);
+      var to = sound.column(Date.now() + SHOW_MS - late);
+      // By even steps, and only gently to where the clock says.
+      pen = pen === null || Math.abs(to - pen - gone / 5) > 40 ? to : pen + gone / 5 + (to - pen - gone / 5) * 0.03;
+    }
+
+    function draw() {
+      gl.useProgram(wave);
+      gl.disableVertexAttribArray(2);
+      gl.bindBuffer(gl.ARRAY_BUFFER, places);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, heights);
+      gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 0, 0);
+      sound.shape(function (from, part) { gl.bufferSubData(gl.ARRAY_BUFFER, from, part); });
+      // Never quite in one place, for an OLED panel.
+      gl.uniform1f(spots.uMiddle, WAVE_AT + Math.sin(seconds * 0.034) * 0.03);
+      gl.uniform1f(spots.uShown, Math.min(1, seconds));
+      var end = sound.made() - 1, from = Math.max(Math.floor(pen) - ACROSS, end - COLUMNS + 1), turn = Math.floor(end / COLUMNS) * COLUMNS;
+      [[from, Math.min(end, turn), turn - COLUMNS], [Math.max(from, turn), end, turn]].forEach(function (p) {
+        if (p[1] <= p[0]) return;
+        gl.uniform1f(spots.uFrom, p[2] - pen);
+        [1, -1].forEach(function (side) {
+          gl.uniform1f(spots.uSide, side);
+          gl.drawElements(gl.TRIANGLES, (p[1] - p[0]) * 18, gl.UNSIGNED_SHORT, (p[0] - p[2]) * 36);
+        });
+      });
+    }
+    return { sound: sound, move: move, draw: draw };
+  }
+
+  function start(canvas, opts) {
+    var gl = null, how = { alpha: false, antialias: false, depth: false, stencil: false };
+    try { gl = canvas.getContext('webgl', how) || canvas.getContext('experimental-webgl', how); } catch (e) {}
+    var scene = gl && (opts.look === 'waveform' ? waveform : glasshouse)(gl, canvas);
+    if (!scene) return null;
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE); // light on black
+    gl.clearColor(0, 0, 0, 1);
+    for (var a = 0; a < 3; a++) gl.enableVertexAttribArray(a);
+    var sound = scene.sound, frame = 0, timer = null, last = 0, stopped = false, drawn = 0;
+    // Every second refresh is let go: found too slow, or asked to be light. Frames and time counted towards the first.
+    var half = false, odd = false, counted = 0, took = 0, slow = 0;
+    // The usual time between frames, and how far the movement is behind the clock.
+    var step = 0, behind = 0;
+    // When the next frame may be drawn: with screen120Hz (lib/fastscreen.js) the web engine asks for hundreds a second.
+    var due = 0;
 
     function next(now) {
       frame = 0;
       if (stopped) return;
-      if (opts.hidden() || sound.covered()) {
+      var still = !!opts.still && opts.still();
+      if (opts.hidden() || sound.covered() || still) {
         last = counted = took = 0;
         if (!opts.hidden()) sound.ask(Date.now());
-        timer = setTimeout(function () { frame = requestAnimationFrame(next); }, 300);
+        sound.reach(Date.now() + SHOW_MS);
+        timer = setTimeout(function () { frame = requestAnimationFrame(next); }, still ? 100 : 300);
         return;
       }
       frame = requestAnimationFrame(next);
+      var clock = performance.now();
+      if (clock < due) return;
+      due = Math.max(due + 1000 / 120, clock - 4);
       odd = !odd;
-      if (odd && (half || opts.light && opts.light())) return;
+      if (odd && half) return;
       var gone = last ? now - last : 16;
       last = now;
       if (!half) watchPace(gone);
       sound.ask(Date.now());
       sound.reach(Date.now() + SHOW_MS);
-      move(even(gone));
-      draw();
+      scene.move(even(gone));
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      scene.draw();
+      drawn++;
     }
     /*
      * The same movement for every frame. A panel at 50 Hz takes an even 50 frames
@@ -382,7 +585,6 @@
       return step + catchUp;
     }
     function watchPace(gone) {
-      if (opts.light && opts.light()) { counted = took = 0; return; }
       took += gone;
       if (++counted < SLOW_FRAMES) return;
       slow = took / counted > SLOW_MS ? slow + 1 : 0;
@@ -403,7 +605,7 @@
     }
     canvas.addEventListener('webglcontextlost', lost);
     frame = requestAnimationFrame(next);
-    return { stop: stop, state: function () { return { drawn: drawn, heard: sound.heard(), seconds: seconds, half: half }; } };
+    return { stop: stop, state: function () { return { drawn: drawn, heard: sound.heard(), half: half }; } };
   }
 
   /** @type {any} */ (window).RadioScene = { start: start };

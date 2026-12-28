@@ -32,6 +32,8 @@ var screensavers = null;
 var apps = null;
 /** @type {typeof import('./home')} */
 var home = null;
+/** @type {typeof import('./iptv')} */
+var iptv = null;
 /** @type {typeof import('./resettime')} */
 var resettime = null;
 /** @type {typeof import('./habar') | null} */
@@ -44,6 +46,7 @@ var addons = null;
 var alwaysOnSupported = function (cb) { cb(false); };
 
 var browsers = require('./browsers');
+var switchOff = require('./switchoff');
 
 function isBool(v) { return typeof v === 'boolean'; }
 function isOn(v) { return v === true || v === 'on' || v === 'ON' || v === 'true'; }
@@ -88,7 +91,22 @@ function hourValid(v) { return typeof v === 'number' && v % 1 === 0 && v >= 0 &&
  * value is not restored even though the TV offers it.
  */
 var PARTS = [
+  {
+    id: 'iptvTimeshift',
+    valid: function (v) { return !!iptv && (isBool(v) || iptv.validTimeshiftMode(v)); },
+    read: function (cb) { cb(iptv ? iptv.timeshiftMode() : undefined); },
+    write: function (v, cb) { cb(iptv.setTimeshift(isBool(v) ? { on: v } : { mode: v })); }
+  },
   lgSwitch('lgLogo', 'other', 'lgLogoDisplay', 'lgLogo'),
+  {
+    id: 'switchOffPicture',
+    action: 'switchOffPicture',
+    valid: function (v) { return ['crt', 'logo', 'off'].indexOf(v) !== -1; },
+    read: function (cb) {
+      lgValue('other', 'lgLogoDisplay', function (v) { cb(switchOff.state(v === undefined ? undefined : isOn(v))); });
+    },
+    write: function (v, cb) { control('switchOffPicture', v, cb); }
+  },
   lgSwitch('quickBoot', 'option', 'quickStartMode', 'quickBoot'),
   lgSwitch('wakeOnLan', 'network', 'wolwowlOnOff', 'wakeOnLan'),
   lgSwitch('deviceDetection', 'other', 'ueiEnable', 'deviceDetection'),
@@ -385,6 +403,17 @@ var PARTS = [
     write: function (v, cb) { remoteKeys.setSpeakerVolumeBar(v, cb); }
   },
   {
+    // The sound system's overlay look on webOS 11 (the pill or the dial), kept with the remote keys.
+    id: 'overlayStyle',
+    valid: function (v) { return v === 'vertical' || v === 'dial' || v === 'dial-corner'; },
+    read: function (cb) {
+      remoteKeys.getVolumeSettings(function (r) {
+        cb(r && r.overlayStyleOffered ? (r.overlayStyle || 'vertical') : undefined);
+      });
+    },
+    write: function (v, cb) { remoteKeys.setOverlayStyle(v, cb); }
+  },
+  {
     // Whether the Remote tab is folded to the remote(s) detected: { mode: 'auto' | 'all' }.
     id: 'remoteSelection',
     action: 'remoteSelection',
@@ -584,9 +613,9 @@ var NOT_CARRIED = {
   tileHiding: 'choose',
   // Rewrites LG's No Signal screen, as tile hiding rewrites its app list.
   plainNoSignal: 'choose',
-  // Screen saver entity slots and colors can be chosen per TV.
-  screensaverEntities: 'choose', screensaverColor: 'choose',
-  setTileHidingAllowed: 'experimental', setWebos10ScreensaversAllowed: 'experimental', setInputBarAllowed: 'experimental', setPointerEnabled: 'experimental', setLunaViaPalmbus: 'experimental', btStandby: 'experimental', usbPower: 'experimental', usbSockets: 'experimental', setPointerSettings: 'experimental',
+  // Screen saver entity slots, colors and own settings can be chosen per TV.
+  screensaverEntities: 'choose', screensaverColor: 'choose', screensaverSettings: 'choose',
+  setTileHidingAllowed: 'experimental', setWebos10ScreensaversAllowed: 'experimental', setInputBarAllowed: 'experimental', setPointerEnabled: 'experimental', setLunaViaPalmbus: 'experimental', setScreen120Hz: 'experimental', setFastFullscreen: 'experimental', btStandby: 'experimental', usbPower: 'experimental', usbSockets: 'experimental', setPointerSettings: 'experimental',
   setNetworkDebuggerAllowed: 'access', setDashboardPort: 'access',
   setDeviceName: 'tvName',
   // config.json's, in backup.js's GLASSHOUSE.
@@ -609,6 +638,7 @@ function init(opts) {
   screensavers = opts.screensavers;
   apps = opts.apps;
   home = opts.home || null;
+  iptv = opts.iptv || null;
   if (opts.resettime) resettime = opts.resettime;
   if (opts.habar || opts.haBar) haBar = opts.habar || opts.haBar;
   if (opts.settingsBar) settingsBar = opts.settingsBar;

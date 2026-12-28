@@ -44,6 +44,7 @@
     var toast = ui.toast;
     var togglePlayerGuide = ui.togglePlayerGuide;
     var tsCanSeek = ui.tsCanSeek;
+    var tsRecording = ui.tsRecording;
     var tvStream = ui.tvStream;
     var zapTo = ui.zapTo;
 
@@ -245,14 +246,16 @@
      * The wheel over a channel playing: the guide, as Left opens it. Two
      * notches within WHEEL_PAIR_MS, as a press of the wheel can slip one, and
      * the rest of that turn (WHEEL_REST_MS) does not move the guide's rows.
-     * False: the notch is the guide's own. Not where Left seeks or asks.
+     * False: the notch is the list's or the guide's own. A turn where Left
+     * seeks or asks does nothing, so that none changes the channel.
      */
     var WHEEL_PAIR_MS = 600, WHEEL_REST_MS = 500;
     var wheelNotchAt = 0, wheelOpenedAt = 0;
     function wheelOpensGuide() {
       var now = Date.now();
       if (guide.open) return now - wheelOpenedAt < WHEEL_REST_MS;
-      if (!player.open || player.list || player.askLive || player.failed || player.catchup || !tvStream.playing || tvStream.paused || tsCanSeek()) return false;
+      if (!player.open || player.list) return false;
+      if (player.askLive || player.failed || player.catchup || !tvStream.playing || tvStream.paused || tsCanSeek()) return true;
       if (now - wheelNotchAt > WHEEL_PAIR_MS) { wheelNotchAt = now; return true; }
       wheelNotchAt = 0;
       wheelOpenedAt = now;
@@ -269,14 +272,14 @@
       navTick();
       // Radio has no picture for the preview: it plays on behind the guide, as with the Guide key.
       if (it && tvStream.radio && !player.catchup) return togglePlayerGuide();
-      if (!it || player.catchup || !tvStream.playing || tvStream.paused || document.hidden || !guideAll().length) return openList();
+      if (!it || player.catchup || !tvStream.playing || tvStream.paused || tsRecording() || document.hidden || !guideAll().length) return openList();
       var back = player.fromGuide, scope = player.scope;
       guide.pin = it;
       guide.pinning = true;
       closePlayer(false, true);
       guide.pinning = false;
       if (!tilePreview.target) { guide.pin = null; return render(); }
-      openGuide(it.id, Date.now() - guide.loadedAt < GUIDE_KEEP_MS, it);
+      openGuide(it.id, Date.now() - guide.loadedAt < GUIDE_KEEP_MS, false, false, it);
       guide.pinBack = back;
       // On the tab of the group the channel was picked in, else its section's.
       var tab = guide.groups.indexOf(scope || '');
