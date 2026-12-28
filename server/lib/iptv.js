@@ -48,6 +48,8 @@ var radioSound = require('./iptv-radiosound');
 var secureHls = require('./iptv-hls');
 var iptvIcy = require('./iptv-icy');
 var Splice = require('./iptv-splice').Splice;
+var timeshiftSound = require('./iptv-timeshift-sound');
+var timeshiftText = require('./iptv-timeshift-text');
 var TsAudio = require('./iptv-tsaudio').TsAudio;
 var StreamInfo = require('./iptv-tsaudio').StreamInfo;
 var RadioMux = require('./iptv-tsaudio').RadioMux;
@@ -141,6 +143,7 @@ var nowMs = Date.now;
 var catchupMs = null;
 // The worker's own pause between requests, unless a test asks for a shorter one.
 var requestGapMs = null;
+var allowLoopback = false;
 var procDir = '/proc';
 /** @type {function(): void} */
 var changedFn = function () {};
@@ -180,6 +183,9 @@ var FRONT_MS = 15000;
 var frontUntil = 0;
 var playedAt = 0;     // when a channel last played full screen
 var playing = null;   // 'playlist:key' of the channel Home plays full screen
+// Only the last title the player asked for. Allow two 15 s polls and a slow reply.
+var radioTrack = null;
+var RADIO_TRACK_MS = 35000;
 var stopped = null;   // { id, since, at } of the last one, once it stopped
 var lastTv = '';      // the TV's own channel last watched here, kept in last-tv.json
 var lastTvAt = 0;     // and when, since the server started
@@ -698,6 +704,7 @@ function runWorker(job, lane, cb) {
     });
     child.stdin.on('error', function () {});
     if (requestGapMs !== null) job.requestGapMs = requestGapMs;
+    if (allowLoopback) job.allowLoopback = true;
     // Kept open: the worker exits when it closes, as when the server dies.
     child.stdin.write(JSON.stringify(job) + '\n');
     w.timer = setTimeout(function () { end({ code: 'timeout' }); }, WALL_MS[job.type] || 10 * MINUTE);
@@ -1686,6 +1693,18 @@ function publicPlaylist(p) {
   return out;
 }
 
+// The TV's two-letter country code as privacy.js records it, or '' when absent or invalid.
+var stateRoot = '';
+function tvCountry() {
+  if (!stateRoot) return '';
+  try {
+    var cc = fs.readFileSync(path.join(stateRoot, 'country'), 'utf8').trim().toLowerCase();
+    return /^[a-z]{2}$/.test(cc) ? cc : '';
+  } catch (e) {
+    return '';
+  }
+}
+
 function status() {
   if (memoryRead.total === null) {
     try {
@@ -1695,6 +1714,7 @@ function status() {
   }
   return {
     ok: true,
+    country: tvCountry(),
     playlists: config.playlists.map(publicPlaylist),
     selected: selection.favourites.length,
     maxSelected: lineupLib.LIMITS.favourites,
@@ -1719,9 +1739,17 @@ function status() {
 
 function newId() { return 'p' + crypto.randomBytes(4).toString('hex'); }
 
+// Whether an edit would send the saved login to another server than the one it was saved for.
+function keepsLoginElsewhere(body, p, next) {
+  if (!p || p.kind !== next.kind || !(p.user || p.pass)) return false;
+  var was = urlLib.parse(p.server || ''), now = urlLib.parse(next.server || '');
+  if (was.protocol === now.protocol && was.host === now.host) return false;
+  return !body.user || (!!p.pass && !body.pass);
+}
+
 /*
  * add, edit, remove, refresh, refresh-guide. A password is write-only: an edit without one
- * keeps the one stored.
+ * keeps the one stored, but for one that moves the source to another server.
  */
 function playlistsAction(body, cb) {
   var action = body && body.action;
@@ -1758,6 +1786,7 @@ function playlistsAction(body, cb) {
       if (!next.server) return cb({ ok: false, error: 'server' });
       next.user = body.user !== undefined && body.user !== '' ? str(body.user, 200) : p && p.kind === 'enigma2' ? p.user || '' : '';
       next.pass = body.pass !== undefined && body.pass !== '' ? str(body.pass, 200) : p && p.kind === 'enigma2' ? p.pass || '' : '';
+      if (body.noLogin !== true && keepsLoginElsewhere(body, p, next)) return cb({ ok: false, error: 'login' });
       if (body.noLogin === true) { next.user = ''; next.pass = ''; }
       if (body.login === true && !next.user) return cb({ ok: false, error: 'login' });
       // Whether a channel may take over the tuner showing live TV when none is free (enigma2Free).
@@ -1787,7 +1816,7 @@ function playlistsAction(body, cb) {
       next.user = body.user !== undefined && body.user !== '' ? str(body.user, 200) : p && p.kind === 'xtream' ? p.user : '';
       next.pass = body.pass !== undefined && body.pass !== '' ? str(body.pass, 200) : p && p.kind === 'xtream' ? p.pass : '';
       if (!next.server) return cb({ ok: false, error: 'server' });
-      if (!next.user || !next.pass) return cb({ ok: false, error: 'login' });
+      if (!next.user || !next.pass || keepsLoginElsewhere(body, p, next)) return cb({ ok: false, error: 'login' });
       if (!label) next.label = hostOf(next.server);
       if (p && p.ts) next.ts = p.ts;
       if (p && p.hls) next.hls = p.hls;
@@ -2925,10 +2954,21 @@ function currentProgramme(id, key, cb) {
 function enigma2Get(p, pathQuery, cb) {
   var bins = clientsFn().filter(function (b) { try { return fs.statSync(b).isFile(); } catch (e) { return false; } });
   if (!bins.length || !p.server) return cb(null);
-  var bin = bins[0], url = p.server + pathQuery, args, config = null;
+  var bin = bins[0], url = p.server + pathQuery, args, config = null, wgetRc = null, spawnEnv = null;
   if (/wget$/.test(bin)) {
     args = ['-q', '-T', '8', '-U', 'Glasshouse/' + version, '-O', '-'];
-    if (p.user) args.push('--user=' + p.user, '--password=' + (p.pass || ''), '--auth-no-challenge');
+    if (p.user) {
+      wgetRc = path.join(dir, 'w-' + process.pid + '-' + Date.now() + '-' + Math.random().toString(36).slice(2));
+      var wu = String(p.user).replace(/[\r\n]/g, ''), wp = String(p.pass || '').replace(/[\r\n]/g, '');
+      try {
+        fs.writeFileSync(wgetRc, 'http_user = ' + wu + '\nhttp_password = ' + wp + '\nauth_no_challenge = on\n', { mode: 384 });
+      } catch (e) { return cb(null); }
+      /** @type {Object<string, string | undefined>} */
+      var env = {};
+      for (var ek in process.env) env[ek] = process.env[ek];
+      env.WGETRC = wgetRc;
+      spawnEnv = env;
+    }
     args.push('--', url);
   } else {
     args = ['-fsS', '--max-time', '8', '-A', 'Glasshouse/' + version];
@@ -2939,9 +2979,12 @@ function enigma2Get(p, pathQuery, cb) {
     args.push('--', url);
   }
   var out = '', done = false;
-  function finish(v) { if (!done) { done = true; cb(v); } }
+  function finish(v) {
+    if (wgetRc) { try { fs.unlinkSync(wgetRc); } catch (e) {} wgetRc = null; }
+    if (!done) { done = true; cb(v); }
+  }
   var child;
-  try { child = spawn(bin, args, { stdio: ['pipe', 'pipe', 'ignore'] }); } catch (e) { return finish(null); }
+  try { child = spawn(bin, args, { stdio: ['pipe', 'pipe', 'ignore'], env: spawnEnv || process.env }); } catch (e) { return finish(null); }
   child.on('error', function () { finish(null); });
   child.stdout.on('data', function (d) { if (out.length < 262144) out += d; });
   child.on('close', function (code) {
@@ -3034,8 +3077,7 @@ function reachableAddress(host, port, cb) {
 function forgetAddress(host, port) { delete relayAddresses[host + ':' + port]; }
 
 function isLoopbackHost(host) {
-  var h = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');
-  return h === 'localhost' || h === '::1' || h === '::' || h === '0.0.0.0' || /^127\./.test(h) || /^::ffff:127\./.test(h);
+  return iptvParse.isLoopbackHost(host);
 }
 
 /*
@@ -3065,9 +3107,10 @@ var RELAY_REJOIN_LOGS = 20;
 var tunerBusy = null;
 var soundTracks = {};
 function tracksOf(id, key) {
-  var t = soundTracks[id + ':' + key];
-  if (!t && timeshift.recording() === id + ':' + key) mirrorAsked(id + ':' + key, false);
-  return t ? { audio: t.audio, chosen: t.chosen, text: t.text, info: t.info ? t.info.summary() : null } : null;
+  var at = id + ':' + key, t = soundTracks[at];
+  if (!t && timeshift.recording() === at) mirrorAsked(at, false, null);
+  return timeshiftSound.tracksFor(timeshift.sound(at),
+    t ? { audio: t.audio, chosen: t.chosen, text: t.text, info: t.info ? t.info.summary() : null } : null);
 }
 
 /*
@@ -3081,15 +3124,15 @@ function tracksOf(id, key) {
  * playing.
  */
 var subtitleReaders = {};
-var relayRuns = 0;
+var subtitleRuns = 0;
 function relayTracks(at, sound) {
   // run: this relay's own, as its cues are counted from 1 again.
-  var reader = { tele: null, dvb: null, base: -1, latest: -1, run: ++relayRuns, tracks: null, info: new StreamInfo(sound) };
+  var reader = { tele: null, dvb: null, base: -1, latest: -1, ready: false, run: ++subtitleRuns, tracks: null, info: new StreamInfo(sound) };
   (subtitleReaders[at] = subtitleReaders[at] || []).push(reader);
   sound.onTracks = function (tracks, chosen, subs) {
-    reader.tracks = { run: reader.run, info: reader.info, audio: tracks, chosen: chosen, text: subs.map(function (x) {
-      if (x.dvb) return { page: dvbSub.idOf(x), lang: x.lang, hoh: x.hoh, dvb: true };
-      return { page: String(x.magazine) + (x.page < 16 ? '0' : '') + x.page.toString(16).toUpperCase(), lang: x.lang, hoh: x.hoh };
+    reader.ready = true;
+    reader.tracks = { run: reader.run, info: reader.info, audio: tracks, chosen: chosen, text: timeshiftText.listed(subs).map(function (x) {
+      return x.dvb ? { page: x.id, lang: x.lang, hoh: x.hoh, dvb: true } : { page: x.id, lang: x.lang, hoh: x.hoh };
     }) };
     soundTracks[at] = reader.tracks;
     var pages = subs.filter(function (x) { return !x.dvb; }), pictures = subs.filter(function (x) { return x.dvb; });
@@ -3134,18 +3177,19 @@ function releaseTracks(at, reader) {
 /*
  * The recording of a channel (lib/iptv-timeshift) taps the tables of what it
  * pumps to the player and sends them here: the tracks when read, the
- * subtitle packets while a page is asked for, and the video's PTS span. The
+ * teletext cues and DVB packets while a page is asked for, and the video PTS. The
  * mirror below stands in subtitleReaders exactly as a relay's reader does, so
  * Home's polls and drawings are the relay's path unchanged. The tap is asked
  * for by those polls and left to fall asleep when they stop.
  */
-var mirrorRuns = 0;
+var mirrorPages = Object.create(null);
 var mirrorTimers = {};
 var SUBS_IDLE_MS = 6000;
 
 // Home is asking what this channel's subtitles are, or for a page's cues.
-function mirrorAsked(at, using) {
+function mirrorAsked(at, using, page) {
   if (timeshift.recording() !== at) return false;
+  if (using) mirrorPages[at] = page;
   // Only a page in use reads the packets: the list alone wakes the tables,
   // and says nothing more, so turning subtitles off never restarts them.
   timeshift.subs(at, true, !!using);
@@ -3184,6 +3228,7 @@ function mirrorFall(at) {
 // What the worker of the recording of at sent (lib/iptv-timeshift-worker).
 function timeshiftSubs(at, m) {
   if (!m) {
+    delete mirrorPages[at];
     clearTimeout(mirrorTimers[at]); clearTimeout(mirrorTimers[at + ':asked']); clearTimeout(mirrorTimers[at + ':off']);
     var open = subtitleReaders[at] || [];
     open.forEach(function (r) { if (r.mirror) r.mirror = 'gone'; });
@@ -3195,19 +3240,14 @@ function timeshiftSubs(at, m) {
   var reader = null, open = subtitleReaders[at] || [];
   for (var i = 0; i < open.length; i++) if (open[i].mirror && open[i].mirror !== 'gone') reader = open[i];
   if (!reader) {
-    reader = { mirror: true, fwd: false, dvb: null, pictures: [], base: -1, latest: -1, run: ++mirrorRuns };
+    reader = { mirror: true, playing: false, fwd: false, dvb: null, tele: null, pictures: [], pages: [],
+      base: -1, latest: -1, run: ++subtitleRuns };
     open.push(reader);
     subtitleReaders[at] = open;
   }
-  // A seek: what was on screen belongs to another place in the stream. The
-  // run changes, Home empties its list at the next poll and shows nothing.
-  if (m.c) {
-    reader.pictures = [];
-    reader.dvb = null;
-    reader.run = ++mirrorRuns;
-  }
+  if (m.c) timeshiftText.restart(reader, ++subtitleRuns);
   if (m.t) {
-    if (JSON.stringify(m.t) !== JSON.stringify(reader.pictures)) { reader.pictures = m.t; reader.dvb = null; }
+    timeshiftText.setTracks(reader, m.t, mirrorPages[at]);
     soundTracks[at] = { mirror: true, run: reader.run, audio: [], chosen: -1,
       text: m.t.map(function (x) { return { page: x.id, lang: x.lang, hoh: x.hoh, dvb: !!x.dvb }; }) };
   }
@@ -3216,8 +3256,10 @@ function timeshiftSubs(at, m) {
     if (buf.length !== 188) return;
     if (reader.dvb) reader.dvb.packet(buf, x[0]);
   });
+  if (m.x && reader.tele) reader.tele.add(m.x);
   if (m.v) {
-    if (reader.base < 0) reader.base = m.v[0];
+    reader.playing = true;
+    reader.base = m.v[0];
     reader.latest = m.v[1];
   }
   // The stream's own place where the player's connection began: the player
@@ -3237,14 +3279,19 @@ function pesPts(p) {
 // A page's subtitles after seq, with the relay's clock: { cues: [{ seq, pts, lines }], base, latest, run }, or null.
 function subtitlesOf(id, key, page, since) {
   var at = id + ':' + key;
-  mirrorAsked(at, true);
-  var open = subtitleReaders[at] || [], reader = null;
+  mirrorAsked(at, true, page);
   var dvb = /^D\d{1,4}-\d{1,5}$/.test(page);
-  // The newest relay that has read its PMT.
-  for (var i = open.length - 1; i >= 0 && !reader; i--) if (dvb ? open[i].pictures && open[i].pictures.length : open[i].tele) reader = open[i];
+  function matchingPictures(reader) {
+    return (reader.pictures || []).filter(function (x) { return dvbSub.idOf(x) === page; });
+  }
+  var reader = timeshiftText.readerFor(subtitleReaders[at] || [], function (candidate) {
+    if (dvb) return matchingPictures(candidate).length > 0;
+    if (!candidate.tele) return false;
+    var pages = candidate.mirror ? candidate.pages : candidate.tele.pages;
+    return Object.keys(pages).some(function (key) { return pages[key].id === page; });
+  });
   if (reader && dvb) {
-    var asked = reader.pictures.filter(function (x) { return dvbSub.idOf(x) === page; });
-    if (!asked.length) return null;
+    var asked = matchingPictures(reader);
     if (!reader.dvb || !reader.dvb.tracks[page]) reader.dvb = new dvbSub.DvbSub(asked);
     return { cues: reader.dvb.cues(page, since > 0 ? since : 0), base: reader.base, latest: reader.latest, run: reader.run };
   }
@@ -3520,6 +3567,16 @@ function relayFeedKey(p, key, s) {
   return p.id + ':' + key;
 }
 
+function relayProgram(p, s) {
+  if (p.kind === 'enigma2' && s.output !== 'transcode') return enigma2Program(s.url);
+  // A provider's stream can list more programs than its channel's, which is the first (-1).
+  return p.kind === 'enigma2' || p.kind === 'hdhomerun' ? 0 : -1;
+}
+
+function recordedService(p, s) {
+  return { program: relayProgram(p, s), radio: !!(s.radio && (p.kind === 'enigma2' || p.kind === 'hdhomerun')) };
+}
+
 /** @param {{ahead: number}} [joinLive] */
 function relayStream(id, key, req, res, as, pick, joinLive) {
   var upstream = null, closed = false, tries = 0, retryTimer = null, flowingSince = 0, lostAt = 0, rejoins = 0;
@@ -3546,11 +3603,11 @@ function relayStream(id, key, req, res, as, pick, joinLive) {
   var forNative = /[?&]native=1(&|$)/.test(String(req && req.url || ''));
   var splice = tuner || login || forNative ? null : new Splice();
   // Its sound tracks read, and the one chosen kept (lib/iptv-tsaudio). A satellite tuner sends every
-  // channel of the transponder in the list of programs, where its encoder has one. A provider's stream
-  // can list more than its channel's, which is the first.
-  var program = p.kind === 'enigma2' && s.output !== 'transcode' ? enigma2Program(s.url) : tuner ? 0 : -1;
+  // channel of the transponder in the list of programs, where its encoder has one (relayProgram).
+  var program = relayProgram(p, s);
   var sound = login ? null : new TsAudio(pick, program);
-  var reader = sound ? relayTracks(id + ':' + key, sound) : null;
+  // The **On demand** feed writes the recording ahead of the picture.
+  var reader = sound && !joinLive ? relayTracks(id + ':' + key, sound) : null;
   // One bounded log entry per tune. Separate waiting for HTTP, transport
   // bytes and the first packets ready for the TV's player.
   var tune = p.kind === 'hdhomerun' ? { event: 'tuner-start', pl: id, key: key } : null;
@@ -3564,7 +3621,7 @@ function relayStream(id, key, req, res, as, pick, joinLive) {
     tune = null;
   }
   // A radio station goes out with a black picture, which the TV's player takes where it refuses one with no video.
-  var radio = tuner && s.radio ? new RadioMux(sound) : null;
+  var radio = !joinLive && tuner && s.radio ? new RadioMux(sound) : null;
   var sentAt = 0, keepAlive = null;
   function stopKeepAlive() { clearInterval(keepAlive); keepAlive = null; }
   var feedKey = relayFeedKey(p, key, s);
@@ -3617,6 +3674,10 @@ function relayStream(id, key, req, res, as, pick, joinLive) {
     var port = +(u.port || (lib === https ? 443 : 80));
     reachableAddress(u.hostname, port, function (address) {
       if (closed) return;
+      if (!originLoopback && address && isLoopbackHost(address)) {
+        console.log('iptv: relay for ' + id + ' refused host resolving to loopback');
+        return fail(502, 'forbidden');
+      }
       // The host's name still goes in Host and, over https, in SNI and the certificate check.
       if (address) headers.Host = u.host;
       askAt(lib, u, port, address || u.hostname, headers, link, hops, null);
@@ -3702,7 +3763,10 @@ function relayStream(id, key, req, res, as, pick, joinLive) {
         if (upstream !== mine || closed) return true;
         if (tune && tune.firstMs === undefined) tune.firstMs = nowMs() - requestedAt;
         var out = splice ? splice.feed(chunk) : chunk;
-        if (sound && out && out.length) out = sound.feed(out);
+        if (sound && out && out.length) {
+          var parsed = sound.feed(out);
+          if (!joinLive) out = parsed;
+        }
         if (radio) out = out && out.length ? radio.feed(out) : null;
         if (out && out.length) {
           sentAt = nowMs();
@@ -3959,7 +4023,7 @@ function deliverStream(id, key, full, s, cb) {
     if (!r) return live();
     s.url = r.url; s.timeshift = true; delete s.relay; s.tracks = 'relay';
     cb(s);
-  });
+  }, null, undefined, recordedService(owner, s));
 }
 
 /*
@@ -3983,8 +4047,12 @@ function nowPlaying() {
   for (var i = 0; list && i < list.length; i++) {
     if (list[i][0] <= t && list[i][1] > t) prog = { title: list[i][2], start: list[i][0], end: list[i][1] };
   }
-  return { id: playing, name: name, pl: pl, logo: (a && a.logo) || null, programme: prog, at: t, pausable: timeshiftMode() !== 'off',
+  var live = { id: playing, name: name, pl: pl, logo: (a && a.logo) || null, programme: prog, at: t, pausable: timeshiftMode() !== 'off',
     stream: streamFacts(pl, playing.slice(cut + 1)) };
+  if (radioTrack && radioTrack.id === playing && t < radioTrack.until && l && !l.locked && !l.unplayable) {
+    live.track = { artist: radioTrack.artist, title: radioTrack.title };
+  }
+  return live;
 }
 
 // The channel played full screen last, kept over a restart: a launcher's Live TV tile starts it again.
@@ -4093,9 +4161,10 @@ function pauseLive(body, cb) {
       !owner || !s || s.format !== 'ts') return cb({ ok: false, error: 'no-live-relay' });
   var feed = sharedFeeds[relayFeedKey(owner, key, s)];
   if (!feed || !feed.flowing) return cb({ ok: false, error: 'no-live-relay' });
+  // Keep every sound track in the recording so the choice can be made at playback.
   timeshift.open(at, null, function (r) {
     cb(r ? { ok: true, url: r.url } : { ok: false, error: 'no-recording' });
-  }, function (input) { return recordRelay(id, key, input, as, soundPick(body), body.ahead); }, attempt);
+  }, function (input) { return recordRelay(id, key, input, as, null, body.ahead); }, attempt, recordedService(owner, s));
   timeshift.leased(leaseUntil);
 }
 
@@ -4205,6 +4274,28 @@ function isChannelId(id) {
   return !!m && (m[1] === tuner.ID || !!playlist(m[1]));
 }
 
+// What the app switcher shows of a channel; null where it cannot play now.
+function channelCard(id) {
+  var byId = getLineup().byId, c = byId[id];
+  if (c && c.under) c = byId[c.under];
+  if (!c || c.missing || c.unplayable || c.pending) return null;
+  var item = itemOf(c);
+  return { id: c.id, name: item.name, logo: item.logo || namesakeLogo(byId, item.name) };
+}
+
+// The same station on another source, "ZDF" and "ZDF HD", may bring the logo this one lacks.
+function namesakeLogo(byId, name) {
+  function station(n) { return String(n).toLowerCase().replace(/\s+(uhd|fhd|hd|sd)$/, ''); }
+  var wanted = station(name), ids = Object.keys(byId);
+  for (var i = 0; i < ids.length; i++) {
+    var other = byId[ids[i]];
+    if (station(other.name) !== wanted) continue;
+    var logo = itemOf(other).logo;
+    if (logo) return logo;
+  }
+  return '';
+}
+
 // The channel on full screen, or the last one: its 'playlist:key', how long ago the player came up, and how long
 // ago it stopped, 0 while it is on.
 function lastOnScreen() {
@@ -4251,6 +4342,7 @@ function lease(on, full, open, radio, channel, turn) {
   if (!shown && playing && shownUntil) stopped = { id: playing, since: shownSince, at: Math.min(nowMs(), shownUntil || nowMs()) };
   if (!shown) playing = null;
   else if (isChannelId(channel)) playing = channel;
+  if (radioTrack && (!shown || radioTrack.id !== playing || nowMs() >= shownUntil)) radioTrack = null;
   if (!shown || (pauseTail && pauseTail.channel !== playing)) pauseTail = null;
   if (shown && nowMs() >= shownUntil) shownSince = nowMs();
   if (on && full) playedAt = nowMs();
@@ -4521,12 +4613,12 @@ function fireReminder(r) {
  * @param {{ stateDir?: string, launch?: function(function(): void): void, clients?: function(): string[],
  *   version?: string, luna?: any, Subscription?: any, busSubscribe?: any, nowMs?: function(): number, onChange?: function(): void, tunerSupported?: function(): boolean, getJson?: any, fetchFile?: any, radioSaver?: function(): boolean, onFront?: function(): void, onReminder?: function(Object): void, catchupMs?: number, requestGapMs?: number, recordPartBytes?: number, recordStatusMs?: number,
  *   procDir?: string, nodePath?: string, usbRoot?: string, mountsFile?: string, timeshiftChunkBytes?: number,
- *   timeshiftMaxBytes?: number, timeshiftSpareBytes?: number, timeshiftMinBytes?: number, relayRetryMs?: number[], relayStallMs?: number, shareStuckMs?: number, oldPlayer?: boolean,
+ *   timeshiftMaxBytes?: number, timeshiftSpareBytes?: number, timeshiftMinBytes?: number, relayRetryMs?: number[], relayStallMs?: number, shareStuckMs?: number, oldPlayer?: boolean, allowLoopback?: boolean,
  *   probeFn?: function(string, function({ status: number, contentType: string, url: string, body: string }): void, { sameOriginOnly?: boolean }=): void }} opts
  */
 function init(opts) {
   opts = opts || {};
-  if (opts.stateDir) dir = path.join(opts.stateDir, 'iptv');
+  if (opts.stateDir) { stateRoot = opts.stateDir; dir = path.join(opts.stateDir, 'iptv'); }
   if (opts.launch) launchFn = opts.launch;
   if (opts.clients) clientsFn = opts.clients;
   if (opts.version) version = opts.version;
@@ -4536,6 +4628,7 @@ function init(opts) {
   if (opts.luna !== undefined) { lunaFn = opts.luna; radioSound.init({ luna: lunaFn }); }
   radioSaver.init(opts);
   if (opts.nowMs) nowMs = opts.nowMs;
+  if (opts.allowLoopback !== undefined) allowLoopback = opts.allowLoopback === true;
   if (opts.probeFn !== undefined) probeFn = opts.probeFn;
   relayRetryMs = opts.relayRetryMs || RELAY_RETRY_MS;
   relayStallMs = opts.relayStallMs || RELAY_STALL_MS;
@@ -4630,6 +4723,7 @@ function stop() {
   healthJob.cancel = true;
   healthJob.running = false;
   radioUntil = 0;
+  radioTrack = null;
   radioSaver.release();
 }
 
@@ -4643,7 +4737,19 @@ function woke() {
 function radioMeta(id, key, cb) {
   var s = streamUrl(id, key);
   if (!s || !s.radio || !s.url) return cb({ ok: true, supported: false, raw: '', artist: '', title: '', bitrate: 0 });
-  iptvIcy.probe(s.url, cb);
+  var station = id + ':' + key;
+  iptvIcy.probe(s.url, function (meta) {
+    // A slow reply from the last station must not replace the current song.
+    // An ICY block can be empty between updates. Keep the last song until
+    // its original deadline without extending it for blank replies.
+    if (playing === station && meta && meta.supported && meta.title) {
+      radioTrack = {
+        id: station, until: nowMs() + RADIO_TRACK_MS,
+        artist: (meta.artist || '').slice(0, 256), title: meta.title.slice(0, 512)
+      };
+    }
+    cb(meta);
+  }, (playlist(id) || {}).kind === 'radiobrowser');
 }
 
 module.exports = {
@@ -4724,6 +4830,7 @@ module.exports = {
   radioUnderSaver: function () { return nowMs() < radioUntil && radioSaverFn(); },
   nowPlaying: nowPlaying,
   lastOnScreen: lastOnScreen,
+  channelCard: channelCard,
   haChannels: haChannels,
   revision: function () { return revision; },
   // Whether the guide has anything to show: a playlist, or the TV's own channels.

@@ -23,15 +23,84 @@ const IPTV_ORG_COUNTRIES = [
   ['br', 'Brazil'], ['se', 'Sweden']
 ];
 const RADIO_BROWSER_COUNTRIES = [
-  ['GB', 'United Kingdom'], ['IE', 'Ireland'], ['US', 'United States'], ['CA', 'Canada'],
-  ['AU', 'Australia'], ['DE', 'Germany'], ['FR', 'France'], ['ES', 'Spain'],
-  ['IT', 'Italy'], ['NL', 'Netherlands'], ['PL', 'Poland'], ['PT', 'Portugal'],
-  ['BR', 'Brazil'], ['SE', 'Sweden'], ['FI', 'Finland'], ['', 'Worldwide (top 200)']
+  ['', 'Worldwide (top 200)'],
+  ['AF', 'Afghanistan'], ['AL', 'Albania'], ['DZ', 'Algeria'], ['AS', 'American Samoa'],
+  ['AD', 'Andorra'], ['AO', 'Angola'], ['AI', 'Anguilla'], ['AG', 'Antigua and Barbuda'],
+  ['AR', 'Argentina'], ['AM', 'Armenia'], ['AW', 'Aruba'], ['AU', 'Australia'],
+  ['AT', 'Austria'], ['AZ', 'Azerbaijan'], ['BS', 'Bahamas'], ['BH', 'Bahrain'],
+  ['BD', 'Bangladesh'], ['BB', 'Barbados'], ['BY', 'Belarus'], ['BE', 'Belgium'],
+  ['BZ', 'Belize'], ['BJ', 'Benin'], ['BM', 'Bermuda'], ['BT', 'Bhutan'],
+  ['BO', 'Bolivia'], ['BQ', 'Bonaire'], ['BA', 'Bosnia and Herzegovina'], ['BW', 'Botswana'],
+  ['BR', 'Brazil'], ['VG', 'British Virgin Islands'], ['BN', 'Brunei'], ['BG', 'Bulgaria'],
+  ['BF', 'Burkina Faso'], ['BI', 'Burundi'], ['CV', 'Cabo Verde'], ['KH', 'Cambodia'],
+  ['CM', 'Cameroon'], ['CA', 'Canada'], ['KY', 'Cayman Islands'], ['CF', 'Central African Republic'],
+  ['TD', 'Chad'], ['CL', 'Chile'], ['CN', 'China'], ['CO', 'Colombia'],
+  ['KM', 'Comoros'], ['CG', 'Congo'], ['CD', 'Congo (DRC)'], ['CK', 'Cook Islands'],
+  ['CR', 'Costa Rica'], ['CI', 'Côte d’Ivoire'], ['HR', 'Croatia'], ['CU', 'Cuba'],
+  ['CW', 'Curaçao'], ['CY', 'Cyprus'], ['CZ', 'Czechia'], ['DK', 'Denmark'],
+  ['DJ', 'Djibouti'], ['DM', 'Dominica'], ['DO', 'Dominican Republic'], ['EC', 'Ecuador'],
+  ['EG', 'Egypt'], ['SV', 'El Salvador'], ['GQ', 'Equatorial Guinea'], ['ER', 'Eritrea'],
+  ['EE', 'Estonia'], ['SZ', 'Eswatini'], ['ET', 'Ethiopia'], ['FK', 'Falkland Islands'],
+  ['FO', 'Faroe Islands'], ['FJ', 'Fiji'], ['FI', 'Finland'], ['FR', 'France'],
+  ['GF', 'French Guiana'], ['PF', 'French Polynesia'], ['GA', 'Gabon'], ['GM', 'Gambia'],
+  ['GE', 'Georgia'], ['DE', 'Germany'], ['GH', 'Ghana'], ['GI', 'Gibraltar'],
+  ['GR', 'Greece'], ['GL', 'Greenland'], ['GD', 'Grenada'], ['GP', 'Guadeloupe'],
+  ['GU', 'Guam'], ['GT', 'Guatemala'], ['GG', 'Guernsey'], ['GN', 'Guinea'],
+  ['GW', 'Guinea-Bissau'], ['GY', 'Guyana'], ['HT', 'Haiti'], ['HN', 'Honduras'],
+  ['HK', 'Hong Kong'], ['HU', 'Hungary'], ['IS', 'Iceland'], ['IN', 'India'],
+  ['ID', 'Indonesia'], ['IR', 'Iran'], ['IQ', 'Iraq'], ['IE', 'Ireland'],
+  ['IM', 'Isle of Man'], ['IL', 'Israel'], ['IT', 'Italy'], ['JM', 'Jamaica'],
+  ['JP', 'Japan'], ['JE', 'Jersey'], ['JO', 'Jordan'], ['KZ', 'Kazakhstan'],
+  ['KE', 'Kenya'], ['KI', 'Kiribati'], ['XK', 'Kosovo'], ['KW', 'Kuwait'],
+  ['KG', 'Kyrgyzstan'], ['LA', 'Laos'], ['LV', 'Latvia'], ['LB', 'Lebanon'],
+  ['LS', 'Lesotho'], ['LR', 'Liberia'], ['LY', 'Libya'], ['LI', 'Liechtenstein'],
+  ['LT', 'Lithuania'], ['LU', 'Luxembourg'], ['MO', 'Macao'], ['MG', 'Madagascar'],
+  ['MW', 'Malawi'], ['MY', 'Malaysia'], ['MV', 'Maldives'], ['ML', 'Mali'],
+  ['MT', 'Malta'], ['MH', 'Marshall Islands'], ['MQ', 'Martinique'], ['MR', 'Mauritania'],
+  ['MU', 'Mauritius'], ['YT', 'Mayotte'], ['MX', 'Mexico'], ['MD', 'Moldova'],
+  ['MC', 'Monaco'], ['MN', 'Mongolia'], ['ME', 'Montenegro'], ['MS', 'Montserrat'],
+  ['MA', 'Morocco'], ['MZ', 'Mozambique'], ['MM', 'Myanmar'], ['NA', 'Namibia'],
+  ['NR', 'Nauru'], ['NP', 'Nepal'], ['NL', 'Netherlands'], ['NC', 'New Caledonia'],
+  ['NZ', 'New Zealand'], ['NI', 'Nicaragua'], ['NE', 'Niger'], ['NG', 'Nigeria'],
+  ['NU', 'Niue'], ['KP', 'North Korea'], ['MK', 'North Macedonia'], ['NO', 'Norway'],
+  ['OM', 'Oman'], ['PK', 'Pakistan'], ['PW', 'Palau'], ['PS', 'Palestine'],
+  ['PA', 'Panama'], ['PG', 'Papua New Guinea'], ['PY', 'Paraguay'], ['PE', 'Peru'],
+  ['PH', 'Philippines'], ['PL', 'Poland'], ['PT', 'Portugal'], ['PR', 'Puerto Rico'],
+  ['QA', 'Qatar'], ['RE', 'Réunion'], ['RO', 'Romania'], ['RU', 'Russia'],
+  ['RW', 'Rwanda'], ['KN', 'Saint Kitts and Nevis'], ['LC', 'Saint Lucia'],
+  ['PM', 'Saint Pierre and Miquelon'], ['VC', 'Saint Vincent and the Grenadines'],
+  ['WS', 'Samoa'], ['SM', 'San Marino'], ['SA', 'Saudi Arabia'], ['SN', 'Senegal'],
+  ['RS', 'Serbia'], ['SC', 'Seychelles'], ['SL', 'Sierra Leone'], ['SG', 'Singapore'],
+  ['SX', 'Sint Maarten'], ['SK', 'Slovakia'], ['SI', 'Slovenia'], ['SO', 'Somalia'],
+  ['ZA', 'South Africa'], ['KR', 'South Korea'], ['SS', 'South Sudan'], ['ES', 'Spain'],
+  ['LK', 'Sri Lanka'], ['SD', 'Sudan'], ['SR', 'Suriname'], ['SE', 'Sweden'],
+  ['CH', 'Switzerland'], ['SY', 'Syria'], ['TW', 'Taiwan'], ['TJ', 'Tajikistan'],
+  ['TZ', 'Tanzania'], ['TH', 'Thailand'], ['TG', 'Togo'], ['TO', 'Tonga'],
+  ['TT', 'Trinidad and Tobago'], ['TN', 'Tunisia'], ['TR', 'Türkiye'], ['TM', 'Turkmenistan'],
+  ['TC', 'Turks and Caicos Islands'], ['TV', 'Tuvalu'], ['UG', 'Uganda'], ['UA', 'Ukraine'],
+  ['AE', 'United Arab Emirates'], ['GB', 'United Kingdom'], ['US', 'United States'],
+  ['UY', 'Uruguay'], ['VI', 'US Virgin Islands'], ['UZ', 'Uzbekistan'], ['VU', 'Vanuatu'],
+  ['VA', 'Vatican City'], ['VE', 'Venezuela'], ['VN', 'Vietnam'], ['WF', 'Wallis and Futuna'],
+  ['YE', 'Yemen'], ['ZM', 'Zambia'], ['ZW', 'Zimbabwe']
 ];
 let iptvFreeBusy = false;
 let iptvOrgCountry = 'uk';
+let iptvOrgCountryPicked = false;
 let radioBrowserCountry = 'GB';
+let radioBrowserCountryPicked = false;
 let iptvHealthPoll = null;
+
+function defaultIptvOrgCountry(tvCountry) {
+  const cc = String(tvCountry || '').trim().toLowerCase();
+  const mapped = cc === 'gb' ? 'uk' : cc;
+  return IPTV_ORG_COUNTRIES.some(([code]) => code === mapped) ? mapped : 'uk';
+}
+
+function defaultRadioBrowserCountry(tvCountry) {
+  const cc = String(tvCountry || '').trim().toUpperCase();
+  const mapped = cc === 'UK' ? 'GB' : cc;
+  return RADIO_BROWSER_COUNTRIES.some(([code]) => code && code === mapped) ? mapped : 'GB';
+}
 
 let homeGuideKey = null;   // the remote's Guide key as lib/remotekeys has it, with the choices
 let homeTvPause = null;    // /api/iptv/timeshift: whether live TV may pause, and the USB stick for it
@@ -416,6 +485,34 @@ function iptvTvNowPaint(channels) {
   });
 }
 
+// The player checks the station every 15 seconds. Only read the TV's copy.
+let iptvTrackTimer = null;
+function scheduleIptvTrack() {
+  if (iptvTrackTimer || activeTab !== 'iptv') return;
+  iptvTrackTimer = setTimeout(async () => {
+    const visible = () => activeTab === 'iptv' && homeTv && !iptvTvStandby() &&
+      q('iptvpane').dataset.iptvView === 'radio' && q('iptv-playing') && !q('iptv-playing').hidden;
+    const previous = homeTv && homeTv.nowPlaying;
+    try {
+      if (!visible() || document.hidden || tvm.open) return;
+      const state = await homeGet('/api/iptv/nowplaying');
+      if (!visible() || homeTv.nowPlaying !== previous) return;
+      homeTv.nowPlaying = state.nowPlaying;
+      if (!state.nowPlaying || !previous || previous.id !== state.nowPlaying.id) renderIptvWatchGrid();
+      else renderIptvPlaying(Date.now());
+    } catch (e) {
+      // Do not keep an old song on screen if the server is unreachable.
+      if (visible() && previous && previous === homeTv.nowPlaying && previous.track) {
+        delete homeTv.nowPlaying.track;
+        renderIptvPlaying(Date.now());
+      }
+    } finally {
+      iptvTrackTimer = null;
+      if (visible()) scheduleIptvTrack();
+    }
+  }, 15000);
+}
+
 // The channel on the TV stays in view even when a search hides its card.
 function renderIptvPlaying(now) {
   const panel = q('iptv-playing');
@@ -432,6 +529,8 @@ function renderIptvPlaying(now) {
   const { html, progNow } = iptvCardProgramme(channel, now, '');
   const showLogo = channel.logo && (!homeLayout || homeLayout.showTvLogos !== false);
   const title = [channel.number, channel.name].filter(Boolean).join(' · ');
+  if (radio) scheduleIptvTrack();
+  const track = radio && live.track && live.track.title !== channel.name ? live.track : null;
   const indicator = radio
     ? '<span class="iptv-radio-playing" aria-hidden="true"><i></i><i></i><i></i><i></i></span>'
     : '<span class="iptv-dot ok" aria-hidden="true"></span>';
@@ -440,9 +539,11 @@ function renderIptvPlaying(now) {
     <div class="iptv-ch-body">
       <div class="iptv-ch-head">
         <span class="iptv-ch-st on">${indicator}${esc(t('home.tv.watchPlaying', 'Playing'))}</span>
-        ${progNow ? `<span class="iptv-ch-name" translate="no">${esc(title)}</span>` : ''}
+        ${progNow || track ? `<span class="iptv-ch-name" translate="no">${esc(title)}</span>` : ''}
       </div>
-      ${progNow ? '' : `<div class="iptv-hero-title" translate="no">${esc(title)}</div>`}
+      ${track ? `<div class="iptv-hero-title" translate="no">${esc(track.title)}</div>
+        ${track.artist ? `<div class="iptv-track-artist" translate="no">${esc(track.artist)}</div>` : ''}`
+        : progNow ? '' : `<div class="iptv-hero-title" translate="no">${esc(title)}</div>`}
       ${html}
     </div>`;
   if (content !== panel.playingHtml) panel.innerHTML = panel.playingHtml = content;
@@ -670,12 +771,74 @@ async function setIptvOverlay(field, val) {
   renderIptvOverlays();
 }
 
-function renderIptvRadioScreen() {
-  const sel = q('home-radio-screen');
-  if (!sel) return;
+// The radio screens, in the order Right on the TV's remote goes through them (home-iptv-ui.js).
+function iptvRadioLooks() {
+  return [
+    ['nowPlaying', t('ss.np.title', 'Now playing')],
+    ['wireframe', t('home.tv.radioWireframe', 'Wireframe glasshouse')],
+    ['waveform', t('home.tv.radioWaveform', 'Scrolling waveform')],
+    ['logo', t('home.tv.radioScreenLogo', 'Logo only')],
+    ['text', t('home.tv.radioScreenText', 'Station name')],
+    ['black', t('home.tv.radioScreenBlack', 'Black screen')]
+  ];
+}
+
+function iptvRadioLookNow() {
   const raw = (homeLayout && homeLayout.radioScreen) || 'nowPlaying';
-  sel.value = raw === 'glow' ? 'nowPlaying' : raw;
-  sel.disabled = !iptvWritable();
+  return raw === 'glow' ? 'nowPlaying' : raw;
+}
+
+// Each radio screen as a small drawing of it, 320 by 180: the glasshouse as radio-scene.js places it.
+function iptvRadioLookSvg(id) {
+  const bar = (x, y, w, h, o) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="#ece7df" opacity="${o}"/>`;
+  const words = place => `<g transform="${place}">
+    <text x="-18" y="8" text-anchor="end" class="radio-look-clock">${homeStatus && homeStatus.clockHour12 ? '9:40' : '21:40'}</text>
+    ${bar(-66, 18, 48, 4, 0.45)}<path d="M0-20V24" stroke="#ece7df" stroke-width=".7" opacity=".3"/>
+    ${bar(18, -17, 40, 4, 0.45)}${bar(18, -5, 88, 7, 0.95)}${bar(18, 9, 60, 5, 0.6)}</g>`;
+  let art = '';
+  if (id === 'nowPlaying') art = words('translate(142 90) scale(1.35)');
+  if (id === 'wireframe') {
+    const turn = [Math.sin(0.62), Math.cos(0.62)], tilt = [Math.sin(0.33), Math.cos(0.33)];
+    const at = (x, y, z) => {
+      const right = x * turn[1] + z * turn[0], near = z * turn[1] - x * turn[0], up = y - 0.72;
+      const w = 7.4 - (up * tilt[0] + near * tilt[1]);
+      return (160 + 243 * right / w).toFixed(1) + ' ' + (62 - 243 * (up * tilt[1] - near * tilt[0]) / w).toFixed(1);
+    };
+    const line = (...points) => 'M' + points.map(p => at(...p)).join('L');
+    const steps = (from, to, by) => Array.from({ length: Math.round((to - from) / by) + 1 }, (_, n) => from + n * by);
+    const ground = steps(-4.2, 4.2, 0.6).map(n => line([n, 0, -4.2], [n, 0, 4.2]) + line([-4.2, 0, n], [4.2, 0, n])).join('');
+    const frames = steps(-1.75, 1.75, 0.4375).map(z => line([-1, 0, z], [-1, 1.05, z], [0, 1.8, z], [1, 1.05, z], [1, 0, z])).join('')
+      + line([-1, 0, -1.75], [1, 0, -1.75]) + line([-1, 0, 1.75], [1, 0, 1.75]);
+    const rails = [[-1, 0], [-1, 1.05], [0, 1.8], [1, 1.05], [1, 0]].map(([x, y]) => line([x, y, -1.75], [x, y, 1.75])).join('');
+    const pane = (z, o) => `<path d="${line([0, 1.8, z], [1, 1.05, z], [1, 1.05, z + 0.4375], [0, 1.8, z + 0.4375])}Z" style="fill:#ece7df;opacity:${o}"/>`;
+    art = `<path d="${ground}" class="radio-look-line" opacity=".2"/>${pane(-1.3125, 0.18)}${pane(-0.4375, 0.4)}${pane(0, 0.24)}${pane(0.875, 0.32)}
+      <path d="${frames}${rails}" class="radio-look-line" opacity=".85"/>${words('translate(136 146) scale(.9)')}`;
+  }
+  if (id === 'waveform') {
+    // Two bars of a beat, louder on its first and third.
+    const tall = Array.from({ length: 41 }, (_, n) => n % 2 ? 9 + [40, 14, 25, 8, 35, 18, 22, 6][Math.floor(n / 2) % 8] * (0.8 + 0.2 * Math.sin(n * 0.7)) : 3 + n % 6);
+    const side = up => 'M0 66' + tall.map((h, n) => {
+      const y = (66 + up * h).toFixed(1), was = (66 + up * (n ? tall[n - 1] : 0)).toFixed(1);
+      return `C${n * 8 - 4} ${was} ${n * 8 - 4} ${y} ${n * 8} ${y}`;
+    }).join('');
+    art = `<linearGradient id="radio-look-fade"><stop stop-color="#ece7df" stop-opacity=".25"/><stop offset="1" stop-color="#ece7df"/></linearGradient>
+      <path d="${side(-1)}${side(1)}" class="radio-look-line" style="stroke:url(#radio-look-fade);stroke-width:1.1"/>${words('translate(136 146) scale(.9)')}`;
+  }
+  if (id === 'logo') {
+    art = `<rect x="133" y="48" width="54" height="54" rx="13" fill="#ece7df" opacity=".92"/>
+      <path d="M153 86V64l17-4v22" fill="none" stroke="#000" stroke-width="3.4"/><circle cx="148.5" cy="86" r="4.8"/><circle cx="165.5" cy="82" r="4.8"/>${bar(118, 117, 84, 5, 0.5)}`;
+  }
+  if (id === 'text') art = `<text x="160" y="94" text-anchor="middle" class="radio-look-name">Glasshouse FM</text>${bar(118, 110, 84, 5, 0.5)}`;
+  return `<svg viewBox="0 0 320 180" aria-hidden="true" translate="no">${art}</svg>`;
+}
+
+function renderIptvRadioScreen() {
+  const now = iptvRadioLookNow();
+  document.querySelectorAll('.radio-looks [data-look]').forEach(b => {
+    b.classList.toggle('picked', b.dataset.look === now);
+    b.setAttribute('aria-pressed', b.dataset.look === now);
+    b.disabled = !iptvWritable();
+  });
 }
 
 function renderIptvRadioSaver() {
@@ -708,6 +871,10 @@ async function homeSetRadioScreen(val) {
 
 async function homeTvLoad() {
   try { homeTv = await homeGet('/api/iptv/playlists'); } catch (e) { homeTv = null; }
+  if (homeTv && homeTv.country) {
+    if (!iptvOrgCountryPicked) iptvOrgCountry = defaultIptvOrgCountry(homeTv.country);
+    if (!radioBrowserCountryPicked && !homeTvForm) radioBrowserCountry = defaultRadioBrowserCountry(homeTv.country);
+  }
   try { iptvApp = await homeGet('/api/iptv/app'); } catch (e) { iptvApp = null; }
   try { homeTvPause = await homeGet('/api/iptv/timeshift'); } catch (e) { homeTvPause = null; }
   try { homeTvPin = await homePost('/api/iptv/pin', { action: 'status' }); } catch (e) { homeTvPin = null; }
@@ -805,8 +972,6 @@ function iptvPlaybackChoices() {
   }
   return row('guideView', t('home.tv.guideView', 'Guide layout'), [
     ['compact', t('home.tv.compact', 'Compact')], ['detailed', t('home.tv.detailed', 'Detailed')]
-  ]) + row('guideProgress', t('home.tv.guideProgress', 'Programme progress'), [
-    ['line', t('home.tv.progressLine', 'Time line')], ['fill', t('home.tv.progressFill', 'Two-tone shading')]
   ]) + row('guidePreview', t('home.tv.guidePreview', 'Guide live preview'), [
     ['off', t('common.off', 'Off')], ['on', t('common.on', 'On')]
   ]);
@@ -966,19 +1131,13 @@ function iptvResetGuideTabs() {
 }
 
 function homeTvRadioScreenHtml() {
-  const rawCur = (homeLayout && homeLayout.radioScreen) || 'nowPlaying';
-  const cur = rawCur === 'glow' ? 'nowPlaying' : rawCur;
-  return `<div class="prot-row">
-    <div class="prot-main"><div class="prot-title">${esc(t('home.tv.radioScreen', 'Radio screen'))}</div>
+  const cur = iptvRadioLookNow();
+  return `<div class="prot-row radio-looks-row">
+    <div class="prot-main"><div class="prot-title" id="home-radio-screen-title">${esc(t('home.tv.radioScreen', 'Radio screen'))}</div>
       <div class="prot-desc">${esc(t('home.tv.radioScreenDesc', 'What the TV shows while listening to a radio station. Drifts across true black to protect OLED panels, with live track info where the station sends it; Black screen keeps the display dark.'))}</div></div>
-    <div class="prot-status"><select class="pill-sel" id="home-radio-screen" aria-label="${esc(t('home.tv.radioScreen', 'Radio screen'))}" ${iptvWritable() ? '' : 'disabled'} onchange="homeSetRadioScreen(this.value)">
-      <option value="nowPlaying"${cur === 'nowPlaying' ? ' selected' : ''}>${esc(t('home.tv.radioScreenNowPlaying', 'Now playing (clock and radio)'))}</option>
-      <option value="wireframe"${cur === 'wireframe' ? ' selected' : ''}>${esc(t('home.tv.radioScreenWire', 'Now playing with a wireframe glasshouse'))}</option>
-      <option value="waveform"${cur === 'waveform' ? ' selected' : ''}>${esc(t('home.tv.radioScreenWave', 'Now playing with a scrolling waveform'))}</option>
-      <option value="logo"${cur === 'logo' ? ' selected' : ''}>${esc(t('home.tv.radioScreenLogo', 'Logo only'))}</option>
-      <option value="text"${cur === 'text' ? ' selected' : ''}>${esc(t('home.tv.radioScreenText', 'Station name'))}</option>
-      <option value="black"${cur === 'black' ? ' selected' : ''}>${esc(t('home.tv.radioScreenBlack', 'Black screen'))}</option>
-    </select></div>
+    <div class="radio-looks" id="home-radio-screen" role="group" aria-labelledby="home-radio-screen-title">${iptvRadioLooks().map(([id, name]) =>
+      `<button type="button" class="home-look${id === cur ? ' picked' : ''}" data-look="${id}" aria-pressed="${id === cur}" ${iptvWritable() ? '' : 'disabled'} onclick="homeSetRadioScreen(this.dataset.look)">
+        <span class="home-look-screen">${iptvRadioLookSvg(id)}</span><span class="home-look-name">${esc(name)}</span></button>`).join('')}</div>
   </div>
   <div class="prot-row">
     <div class="prot-main"><div class="prot-title">${esc(t('home.tv.radioSaver', 'Screen saver during radio'))}</div>
@@ -1110,7 +1269,7 @@ function renderHomeTv() {
         <div class="iptv-free-acts">
           <button type="button" class="pill iptv-primary" ${usable && !iptvFreeBusy ? '' : 'disabled'} onclick="iptvAddFree()">${esc(iptvFreeBusy ? t('home.tv.freeAdding', 'Adding…') : t('home.tv.freeAdd', 'Add Free-TV'))}</button>
           <div class="iptv-free-org">
-            <select id="iptv-org-country" class="pill-sel" aria-label="${esc(t('home.tv.orgCountry', 'iptv-org country'))}" ${usable && !iptvFreeBusy ? '' : 'disabled'} onchange="iptvOrgCountry=this.value">
+            <select id="iptv-org-country" class="pill-sel" aria-label="${esc(t('home.tv.orgCountry', 'iptv-org country'))}" ${usable && !iptvFreeBusy ? '' : 'disabled'} onchange="iptvOrgCountry=this.value;iptvOrgCountryPicked=true">
               ${IPTV_ORG_COUNTRIES.map(([cc, name]) => `<option value="${cc}"${iptvOrgCountry === cc ? ' selected' : ''}>${esc(name)}</option>`).join('')}
             </select>
             <button type="button" class="pill idle" ${usable && !iptvFreeBusy ? '' : 'disabled'} onclick="iptvAddIptvOrg()">${esc(t('home.tv.orgAdd', 'Add iptv-org'))}</button>
@@ -1443,7 +1602,7 @@ function homeTvPauseHtml() {
     ['always', t('home.tv.pauseAlways', 'Always')]
   ];
   return `<div class="prot-row">
-    <div class="prot-main"><label for="iptv-pause-mode" class="prot-title">${esc(t('home.tv.pauseTitle', 'Pause live IPTV'))}</label>
+    <div class="prot-main"><label for="iptv-pause-mode" class="prot-title">${esc(t('home.tv.pauseTitle', 'Timeshift'))}</label>
       <div class="prot-desc">${esc(t('home.tv.pauseModeDesc', 'On demand records to USB when you press Pause. Always records from the start of playback. MPEG-TS channels only.'))}</div>
       <div class="prot-desc iptv-stick ${p.stick ? 'ok' : mode !== 'off' ? 'warn' : ''}">${esc(stick)}</div></div>
     <div class="prot-status"><select id="iptv-pause-mode" class="pill-sel" ${iptvWritable() ? '' : 'disabled'} onchange="homeTvSetPause(this.value)">
@@ -1768,7 +1927,7 @@ function homeTvFormHtml() {
         field('home-tv-pass', t('home.tv.pass', 'Password'), 'password', keep)
       : f.kind === 'radiobrowser'
       ? `<label class="home-tv-field"><span>${esc(t('home.tv.radioCountry', 'Country'))}</span>
-          <select id="home-tv-radio-country" class="pill-sel" onchange="radioBrowserCountry=this.value">
+          <select id="home-tv-radio-country" class="pill-sel" onchange="radioBrowserCountry=this.value;radioBrowserCountryPicked=true">
             ${RADIO_BROWSER_COUNTRIES.map(([cc, name]) => `<option value="${cc}"${radioBrowserCountry === cc ? ' selected' : ''}>${esc(cc ? name : t('home.tv.radioWorldwide', 'Worldwide (top 200)'))}</option>`).join('')}
           </select></label>
         <div class="sub">${esc(t('home.tv.radioBrowserNote', 'Free community directory from Radio Browser. Loads the top 200 working stations sorted by popularity, grouped by genre.'))}</div>`
@@ -1815,6 +1974,7 @@ function homeTvOpenForm(kind, id) {
   // Editing starts from the saved source's country, so saving keeps its stations.
   const saved = id && kind === 'radiobrowser' ? homeTv.playlists.find(x => x.id === id) : null;
   if (saved && typeof saved.country === 'string') radioBrowserCountry = saved.country;
+  else if (!id && kind === 'radiobrowser' && !radioBrowserCountryPicked) radioBrowserCountry = defaultRadioBrowserCountry(homeTv && homeTv.country);
   iptvSubView = 'settings';
   renderHomeTv();
   const first = kind === 'tuner' ? document.querySelector('.home-tv-tuners .chip')

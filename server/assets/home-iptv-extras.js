@@ -271,7 +271,7 @@
       var it = playerChannel();
       navTick();
       // Radio has no picture for the preview: it plays on behind the guide, as with the Guide key.
-      if (it && tvStream.radio && !player.catchup) return togglePlayerGuide();
+      if (it && (it.radio || tvStream.radio) && !player.catchup) return togglePlayerGuide();
       if (!it || player.catchup || !tvStream.playing || tvStream.paused || tsRecording() || document.hidden || !guideAll().length) return openList();
       var back = player.fromGuide, scope = player.scope;
       guide.pin = it;

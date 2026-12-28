@@ -19,7 +19,7 @@
  * first 4096 bytes of a downloaded tvweb.js for this line (up to 0.82.2), and
  * refuses a release where it is further down (#586).
  */
-var TVWEB_VERSION = '0.197.0';
+var TVWEB_VERSION = '0.198.2';
 
 var http = require('http');
 var fs = require('fs');
@@ -90,6 +90,7 @@ var inputBar = require('./lib/inputbar');
 var askQuestion = require('./lib/ask');
 var haCamera = require('./lib/hacamera');
 var updateAsk = require('./lib/updateask');
+var sideload = require('./lib/sideload');
 var inputBanner = require('./lib/inputbanner');
 var switchOff = require('./lib/switchoff');
 var inputApps = require('./lib/inputapps');
@@ -766,7 +767,8 @@ var LIVE_STALE = {
 };
 
 lgSettings.init({ luna: luna, lunaCached: lunaCached, clearLunaCache: clearLunaCache,
-  masterVolume: telemetry.masterVolume, stateDir: __dirname });
+  masterVolume: telemetry.masterVolume, stateDir: __dirname,
+  expectEnergySaving: function () { if (notificationState) notificationState.expectEnergySaving(); } });
 savedPictures.init({ luna: luna, lunaCached: lunaCached, clearLunaCache: clearLunaCache, stateDir: __dirname });
 audioCapabilities.init({ luna: luna, lunaCached: lunaCached, clearLunaCache: clearLunaCache, hdmiReceiverMap: telemetry.hdmiReceiverMap });
 btAudio.init({ luna: luna, clearLunaCache: clearLunaCache });
@@ -982,6 +984,8 @@ askQuestion.init({
     console.log('ask: ' + ev.id + ' ' + ev.event_type + (ev.choice ? ' ' + ev.choice : ''));
     // Glasshouse's own question about a release is not Home Assistant's.
     if (updateAsk.onAskEvent(ev)) return;
+    if (sideload.onAskEvent(ev)) return;
+    if (haVoice.onAskEvent(ev)) return;
     if (onReminderAnswer(ev)) return;
     if (onAskAnswer) onAskAnswer(ev);
   }
@@ -1049,6 +1053,7 @@ settingsBar.init({
   webosVersion: telemetry.detectWebosVersion(),
   wanted: remoteKeys.opensSettingsBar,
   relay: remoteKeys.relayOn,
+  native: remoteKeys.nativeSettingsBar,
   stateDir: __dirname,
   signalInfo: require('./lib/util').signalInfoSupported,
   tvInfo: compatTv,
@@ -1128,7 +1133,7 @@ clockFormat.init({ language: CONFIG.tvLanguage, luna: luna, onChange: function (
 // config.json, and the saver only ever sees this server's address.
 haEntity.init({ config: CONFIG, stateDir: __dirname,
   tvMqttId: function () { return (remoteKeys.haVoiceOn() || haVoice.micOn()) && CONFIG.mqtt && CONFIG.mqtt.enabled ? CONFIG.device && CONFIG.device.id : ''; } });
-haVoice.init({ luna: luna, subscription: lunaTransport.Subscription, ha: haEntity, remoteKeys: remoteKeys, stateDir: __dirname,
+haVoice.init({ luna: luna, subscription: lunaTransport.Subscription, ha: haEntity, remoteKeys: remoteKeys, stateDir: __dirname, ask: askQuestion,
   tvSpeaker: tvSpeaker,
   // webOS 11, with no JS key filter: the microphone button from the remote's
   // input device, and the card in the input bar's app (lib/havoice).
@@ -1349,7 +1354,7 @@ homerelay.init({
 });
 
 remotebuttons.init({
-  onPhysicalKey: remoteKeys.handleScreenshotKey,
+  onPhysicalKey: function (code) { if (!controls.justInjected(code)) remoteKeys.handleScreenshotKey(code); },
   relayHolds: homerelay.holds,
   onButton: function (button, code) {
     if (remoteKeys.wasHandedBack(code)) return;
@@ -1379,6 +1384,7 @@ if (!CLI_MODE) remoteKeys.startRelayKeys();
 controls.init({
   paceVolumeStep: cecDevice.paceVolumeStep,
   luna: luna,
+  expectEnergySaving: function () { if (notificationState) notificationState.expectEnergySaving(); },
   btStandby: btStandby,
   usbPower: usbPower,
   inputType: inputType,
@@ -1717,6 +1723,14 @@ updateAsk.init({
   },
   screenOn: function () { return pictureOn; }
 });
+// Packages from anywhere, allowed on the TV's own screen (Apps tab).
+sideload.init({
+  config: CONFIG,
+  ask: askQuestion,
+  writeSettings: routes.writeSettings,
+  screenOn: tvIsOn,
+  otherCard: function () { return haCamera.busy(); }
+});
 // LG's input banner closed for the remote to reach an HDMI device at once (Inputs tab).
 inputBanner.init({ config: CONFIG, luna: luna, writeSettings: routes.writeSettings });
 inputBanner.apply();
@@ -1816,6 +1830,7 @@ routes.init({
   inputBanner: inputBanner,
   inputApps: inputApps,
   ask: askQuestion,
+  sideload: sideload,
   haCamera: haCamera,
   audio: audioCapabilities,
   btAudio: btAudio,
@@ -2174,13 +2189,16 @@ function releaseUnloadedHome() {
  */
 var REMINDER_ASK = 'iptv-reminder';
 var reminderAsked = null;
+/*
+ * The TV on, as live state has it: pictureOn is known only from the first
+ * change of power state after the server starts, so a reminder after an
+ * update or a restart was taken for one with the screen off (a C6).
+ */
+function tvIsOn() {
+  return !liveState || (liveState.state.snapshot().power || {}).systemOn !== false;
+}
 function askReminder(r) {
-  /*
-   * The TV on, as live state has it: pictureOn is known only from the first
-   * change of power state after the server starts, so a reminder after an
-   * update or a restart was taken for one with the screen off (a C6).
-   */
-  var tvOn = !liveState || (liveState.state.snapshot().power || {}).systemOn !== false;
+  var tvOn = tvIsOn();
   // Nor over a camera card, such as a doorbell's, which the question would close.
   var cardUp = askQuestion.busy() || haCamera.busy();
   if (!tvOn || cardUp) {

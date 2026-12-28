@@ -16,6 +16,7 @@ Commit first: one check reads the committed files. `--quick` leaves out the two 
 | **Some of them**, by words in their file names | `node test/run-all.js home luna` |
 | **Live IPTV pause**, with curl and loopback sockets | `node test/run-all.js home-iptv test-iptv.js iptv-timeshift backup-parts` |
 | **Dreambox and OpenWebif reads**, with curl and loopback sockets | `node test/run-all.js iptv-dmm iptv-enigma2` |
+| **Tools** screenshot navigation and downloads | `node test/test-screenshots-ui.js` |
 | **Audio path**, including TVs that report only the selected output | `node test/test-audio-detection-ui.js` |
 | **Metrics Overview** graphs and missing samples | `node test/test-metrics-overview.js` |
 | **[Home benchmark](performance.md#measure-from-a-computer) tests, without a TV** | `python3 -B test/test_benchmark_home.py` |
@@ -57,6 +58,8 @@ The Picture tests cover comparisons with LG’s defaults and the saved levels sh
 | [`dashboards.yml`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/dashboards.yml) | Every tab and Glasshouse Home, in a real browser against a pretend TV | When the server or its pages change |
 | [`home-assistant.yml`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/home-assistant.yml) | Every entity, with Home Assistant's own code | When the server changes, and weekly |
 | [`docs.yml`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/docs.yml) | This site and its links | When the docs change |
+
+The IPTV test serves a local radio title and checks that repeated reads of the playing station make no further stream requests.
 
 The TV & Radio browser check searches for a different channel and checks that the current programme stays visible above the results. It also filters Settings to Radio and checks that All brings the sources back. In Manage channels it checks that quality filters carry over between TV groups, clear when switching between TV and radio, and that a pending search cannot replace a newly opened group.
 
@@ -133,7 +136,18 @@ For **On demand**, verify that the provider sees one connection, a jump to
 live keeps the buffer, and ending the recording, confirming a channel change
 or closing the player clears it. For **Always**, start another channel from
 the dashboard while the first is recording and check that the new recording
-survives the old player's exit.
+survives the old player's exit. With two sound tracks, use **Green** while
+paused, rewound and at live inside the recording. Check that the selected
+sound plays from the same picture and that a paused switch stays paused.
+Verify that both tracks remain in the list and the retained buffer survives
+each switch. For **On demand**, check that **Stop** returns to the live relay
+with the selected track. For Tvheadend pass, check that Pause starts with the
+first track and **Green** offers the choice in the recording.
+
+With teletext and DVB pages, check **Blue** after Pause, rewind, a sound switch
+and return to live. On Linux, `node scripts/benchmark-timeshift-subs.js` uses
+loopback and curl to report RSS and CPU ticks with the tap off, listing tracks
+and forwarding subtitles.
 
 ## Releases
 
@@ -152,9 +166,10 @@ deployment or source update puts the original files back.
 
 Publishing a release runs [`homebrew-channel.yml`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/homebrew-channel.yml), which checks
 that the tag matches `TVWEB_VERSION`, verifies the release notes have a plain
-summary above `## Details`, builds the `.ipk`, attaches it, its source maps and the Homebrew
-Channel manifest to the release, and records the package's sha256 in the
-manifest.
+summary above `## Details`, builds the `.ipk` in a read-only job, and then in a
+separate publish job generates GitHub build provenance attestations, attaches
+the package, its source maps and the Homebrew Channel manifest to the release,
+and records the package's sha256 in the manifest.
 
 A release's notes open with a short summary for people using Glasshouse, one
 to three plain lines, then a `## Details` heading with the full notes and their

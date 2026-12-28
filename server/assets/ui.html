@@ -1727,7 +1727,7 @@
         <div class="prot-main">
           <div class="prot-title" data-t="community.urlTitle">Install from a GitHub link or .zip URL</div>
           <div class="prot-desc" data-t="community.urlDesc">For testing unlisted screen savers from an https:// GitHub repository or direct archive link.</div>
-          <div class="pv-note" id="ss-community-url-off" hidden data-t="community.urlOff">Installing from a link needs Install app from a URL or file switched on (Apps tab), a token, or the TV's browser.</div>
+          <div class="pv-note" id="ss-community-url-off" hidden data-t="community.urlOff">Installing from a link needs Install app from a URL or file switched on (Apps tab), or a token.</div>
           <form class="toast-form" onsubmit="event.preventDefault();communityInstallUrl('screensaver');">
             <input type="text" id="ss-community-url" placeholder="https://github.com/owner/repo" translate="no" maxlength="2000" autocomplete="off" spellcheck="false">
             <button type="submit" id="ss-community-url-btn" data-t="community.install">Install</button>
@@ -1966,6 +1966,7 @@
           <div class="prot-title" data-t="apps.sideload.off.title">Install from a URL or a file</div>
           <div class="prot-desc" data-t="apps.sideload.off.desc">This is off, because a package from outside the catalog can run anything on the TV. You can turn it on below, or by setting a token.</div>
           <div style="margin-top:10px"><button type="button" class="pill warn" id="btn-sideload-enable" onclick="toggleSideload(true)" data-t="apps.sideload.enable">Turn on install from URL or file&hellip;</button></div>
+          <div class="prot-desc" id="sideload-ask" role="status" style="margin-top:10px" hidden></div>
         </div>
         <div id="sideload-box" hidden>
           <div class="apps-sideload-grid">
@@ -2243,7 +2244,7 @@
         <div class="prot-main">
           <div class="prot-title" data-t="community.urlTitle">Install from a GitHub link or .zip URL</div>
           <div class="prot-desc" data-t="community.ns.urlDesc">For testing unlisted No Signal screens from an https:// GitHub repository or direct archive link.</div>
-          <div class="pv-note" id="ns-community-url-off" hidden data-t="community.urlOff">Installing from a link needs Install app from a URL or file switched on (Apps tab), a token, or the TV's browser.</div>
+          <div class="pv-note" id="ns-community-url-off" hidden data-t="community.urlOff">Installing from a link needs Install app from a URL or file switched on (Apps tab), or a token.</div>
           <form class="toast-form" onsubmit="event.preventDefault();communityInstallUrl('nosignal');">
             <input type="text" id="ns-community-url" placeholder="https://github.com/owner/repo" translate="no" maxlength="2000" autocomplete="off" spellcheck="false">
             <button type="submit" id="ns-community-url-btn" data-t="community.install">Install</button>
@@ -2637,6 +2638,44 @@
       </select></div>
     </div>
   </div>
+  </div>
+  <div class="home-group" id="home-g-switcher" data-home-sub="behavior">
+  <div class="pv-g" data-t="home.group.switcher">App switcher</div>
+  <div class="prot-table home-custom-table">
+    <div class="prot-row" id="home-back-action-row" hidden>
+      <div class="prot-main">
+        <label class="prot-title" for="home-back-action" data-t="home.recents.backAction">Back on Glasshouse Home</label>
+        <div class="prot-desc" data-t="home.recents.backActionDesc">What the Back button does there. A remote button set to App switcher works either way.</div>
+      </div>
+      <div class="prot-status"><select class="pill-sel" id="home-back-action" onchange="homeSaveLayout({backAction:this.value})">
+        <option value="switcher" data-t="home.recents.actSwitcher">App switcher</option>
+        <option value="last" data-t="home.recents.actLast">Straight to the last one</option>
+        <option value="none" data-t="home.recents.actNone">Nothing</option>
+      </select></div>
+    </div>
+    <div class="prot-row" id="home-back-ask-row" hidden>
+      <div class="prot-main">
+        <div class="prot-title" data-t="home.recents.ask">Ask first</div>
+        <div class="prot-desc" data-t="home.recents.askDesc">Shows where it would go. OK switches, Back stays on Home.</div>
+      </div>
+      <div class="prot-status"><button type="button" class="pill idle" id="home-back-ask" onclick="homeToggleSwitcher('back-ask')">&mdash;</button></div>
+    </div>
+    <div class="prot-row" id="home-switcher-inputs-row" hidden>
+      <div class="prot-main">
+        <div class="prot-title" data-t="home.recents.inputs">Inputs in the app switcher</div>
+        <div class="prot-desc" data-t="home.recents.inputsDesc">HDMI inputs and Live TV as cards.</div>
+      </div>
+      <div class="prot-status"><button type="button" class="pill idle" id="home-switcher-inputs" onclick="homeToggleSwitcher('switcher-inputs')">&mdash;</button></div>
+    </div>
+    <div class="prot-row" id="home-switcher-channel-row" hidden>
+      <div class="prot-main">
+        <div class="prot-title" data-t="home.recents.channel">Last channel in the app switcher</div>
+        <div class="prot-desc" data-t="home.recents.channelDesc">The IPTV channel watched last gets a card of its own.</div>
+      </div>
+      <div class="prot-status"><button type="button" class="pill idle" id="home-switcher-channel" onclick="homeToggleSwitcher('switcher-channel')">&mdash;</button></div>
+    </div>
+  </div>
+  <div id="home-recents"></div>
   </div>
   <div class="home-group" id="home-g-shown" data-home-sub="behavior">
   <div class="pv-g" data-t="home.group.shown">Shown on Home</div>
@@ -3054,7 +3093,6 @@
   <div class="sub home-arrange home-launcher-only" data-home-sub="rows" data-t="home.layoutDescLaunchers">Which of the TV&rsquo;s apps and inputs Minimal shows, and in what order. A launcher of your own follows this where it was written to.</div>
   <div class="pv-note home-arrange" id="home-history-note" data-home-sub="rows" hidden data-t="home.historyNote">Apps are in LG's order. With History switched on in Advanced, new apps are placed by how much each is used.</div>
   <div class="home-arrange" id="home-rows" data-home-sub="rows"></div>
-  <div id="home-recents" data-home-sub="rows"></div>
   <div class="btns home-arrange" data-home-sub="rows" style="max-width:240px"><button type="button" class="pill idle" id="home-reset" onclick="homeResetLayout()" data-t="home.reset">Reset the layout</button></div>
   <div class="sub home-arrange" data-home-sub="rows" data-t="home.resetDesc">The rows, apps and inputs go back to their first order, with LG’s promotions hidden again. Channels stay as they are.</div>
 
@@ -3175,7 +3213,7 @@
         <div class="prot-main">
           <div class="prot-title" data-t="community.launcher.urlTitle">Install from a GitHub link or .zip URL</div>
           <div class="prot-desc" data-t="community.launcher.urlDesc">For testing unlisted web launchers from an https:// GitHub repository or direct archive link.</div>
-          <div class="pv-note" id="home-community-url-off" hidden data-t="community.urlOff">Installing from a link needs Install app from a URL or file switched on (Apps tab), a token, or the TV's browser.</div>
+          <div class="pv-note" id="home-community-url-off" hidden data-t="community.urlOff">Installing from a link needs Install app from a URL or file switched on (Apps tab), or a token.</div>
           <form class="toast-form" onsubmit="event.preventDefault();communityInstallUrl('launcher');">
             <input type="text" id="home-community-url" placeholder="https://github.com/owner/repo" translate="no" maxlength="2000" autocomplete="off" spellcheck="false">
             <button type="submit" id="home-community-url-btn" data-t="community.install">Install</button>
@@ -4291,10 +4329,25 @@
         <option value="30" data-t="ctl.sleep.30">30 min</option>
         <option value="120" data-t="ctl.sleep.120">120 min</option>
       </select>
-      <span id="tools-debug-left" role="status" hidden></span>
+      <span id="tools-debug-left" role="timer" hidden></span>
       <button type="button" class="pill-toggle idle" id="tools-debug-switch" aria-labelledby="tools-debug-title tools-debug-switch" aria-pressed="false" onclick="toggleToolsDebug()" disabled data-t="common.off">Off</button>
       <button type="button" class="pill" id="tools-debug-download" onclick="downloadDiagnostics()" data-t="tools.debug.download">Download diagnostics</button>
     </div>
+  </div>
+
+  <div class="tools-levels" role="group" aria-label="Level" data-t-aria-label="tools.level">
+    <button type="button" class="tools-lvl-btn active" data-level="all" aria-pressed="true" onclick="setToolsLevelFilter('all')">
+      <span data-t="tools.lvl.all">All</span><span class="tools-cnt" id="tools-cnt-all">0</span>
+    </button>
+    <button type="button" class="tools-lvl-btn" data-level="error" aria-pressed="false" onclick="setToolsLevelFilter('error')">
+      <span data-t="tools.lvl.errors">Errors</span><span class="tools-cnt" id="tools-cnt-errors">0</span>
+    </button>
+    <button type="button" class="tools-lvl-btn" data-level="warning" aria-pressed="false" onclick="setToolsLevelFilter('warning')">
+      <span data-t="tools.lvl.warnings">Warnings</span><span class="tools-cnt" id="tools-cnt-warnings">0</span>
+    </button>
+    <button type="button" class="tools-lvl-btn" data-level="info" aria-pressed="false" onclick="setToolsLevelFilter('info')">
+      <span data-t="tools.lvl.info">Info</span><span class="tools-cnt" id="tools-cnt-info">0</span>
+    </button>
   </div>
 
   <div class="tools-toolbar">
@@ -4310,16 +4363,6 @@
         <button type="button" class="tools-src-btn" data-src="kernel" aria-pressed="false" onclick="toggleToolsSource('kernel')">
           <span class="src-dot src-kernel"></span><span data-t="tools.src.kernel">Kernel</span>
         </button>
-      </div>
-    </div>
-
-    <div class="tools-toolbar-grp">
-      <span class="tools-toolbar-lbl" data-t="tools.level">Level</span>
-      <div class="tools-seg" role="group">
-        <button type="button" class="tools-lvl-btn on active" data-level="all" onclick="setToolsLevelFilter('all')" data-t="tools.lvl.all">All</button>
-        <button type="button" class="tools-lvl-btn" data-level="error" onclick="setToolsLevelFilter('error')"><span data-t="tools.lvl.errors">Errors</span><span class="tools-cnt" id="tools-cnt-errors"></span></button>
-        <button type="button" class="tools-lvl-btn" data-level="warning" onclick="setToolsLevelFilter('warning')"><span data-t="tools.lvl.warnings">Warnings</span><span class="tools-cnt" id="tools-cnt-warnings"></span></button>
-        <button type="button" class="tools-lvl-btn" data-level="info" onclick="setToolsLevelFilter('info')" data-t="tools.lvl.info">Info</button>
       </div>
     </div>
 
@@ -4439,6 +4482,11 @@
 <div id="screenshot-viewer" class="modal-backdrop" hidden onclick="if(event.target!==q('screenshot-viewer-image'))closeScreenshotViewer()">
   <div class="modal-card" role="dialog" aria-modal="true" aria-label="Screenshot preview" data-t-aria-label="tools.screenshots.previewTitle">
     <button type="button" class="pill" id="screenshot-viewer-close" aria-label="Close screenshot" data-t-aria-label="tools.screenshots.close">&times;</button>
+    <div id="screenshot-nav" hidden onclick="event.stopPropagation()">
+      <button type="button" class="pill" id="screenshot-prev" aria-label="Previous" data-t-aria-label="ss.art.prev" onclick="stepScreenshot(-1)">‹</button>
+      <span id="screenshot-position" role="status"></span>
+      <button type="button" class="pill" id="screenshot-next" aria-label="Next" data-t-aria-label="ss.art.next" onclick="stepScreenshot(1)">›</button>
+    </div>
     <img id="screenshot-viewer-image" alt="">
   </div>
 </div>

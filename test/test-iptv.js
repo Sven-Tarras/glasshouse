@@ -156,11 +156,15 @@ var provider = http.createServer(function (req, res) {
     return res.end(TS_BYTES);
   }
   // Radio stations as playlists mark them, in a group of their own and among TV channels.
+  if (u === '/r3.mp3') {
+    res.writeHead(200, { 'icy-metaint': '1' });
+    return res.end('x\x02' + "StreamTitle='Duo - Night';" + '\0\0\0\0\0\0');
+  }
   if (u === '/radio.m3u') {
     res.writeHead(200);
     return res.end('#EXTM3U\n#EXTINF:-1 group-title="Stations" radio="true",Harbour FM\nhttp://s.test/r1.mp3\n' +
       '#EXTINF:-1 group-title="Stations" tvg-type="radio",Quay Radio\nhttp://s.test/r2.aac\n' +
-      '#EXTINF:-1 group-title="Mixed" glasshouse-fallback="https://backup.example/t1.m3u8",Harbour TV\nhttp://s.test/t1.m3u8\n#EXTINF:-1 group-title="Mixed" radio="true",Mixed FM\nhttp://s.test/r3.mp3\n');
+      '#EXTINF:-1 group-title="Mixed" glasshouse-fallback="https://backup.example/t1.m3u8",Harbour TV\nhttp://s.test/t1.m3u8\n#EXTINF:-1 group-title="Mixed" radio="true",Mixed FM\n' + base + '/r3.mp3\n');
   }
   // Five logo addresses that all answer with one picture, as imgur's region notice, and one real logo.
   if (u === '/placeholders.m3u') {
@@ -637,6 +641,33 @@ step('an Xtream login is checked, and a refused one stops its refreshes until it
         });
       }, 300);
     });
+  });
+});
+
+step('a source moved to another server needs its login again, and its saved one is not sent there', function (done) {
+  var seen = 0;
+  var other = http.createServer(function (req, res) { seen++; res.statusCode = 404; res.end(); });
+  other.listen(0, '127.0.0.1', function () {
+    var moved = 'http://127.0.0.1:' + other.address().port;
+    var tries = [{ server: moved }, { server: moved, user: 'canary-user' }, { server: moved, pass: 'x' }, { server: base.replace('http:', 'https:') }];
+    (function next() {
+      var t = tries.shift();
+      if (!t) {
+        assert.equal(seen, 0);
+        other.close();
+        // The same server written another way is no move.
+        return iptv.playlistsAction({ action: 'edit', id: xc, server: base + '/player_api.php' }, function (r) {
+          assert.equal(r.ok, true);
+          wait(idle, done);
+        });
+      }
+      t.action = 'edit';
+      t.id = xc;
+      iptv.playlistsAction(t, function (r) {
+        assert.deepEqual(r, { ok: false, error: 'login' });
+        next();
+      });
+    })();
   });
 });
 
@@ -1769,6 +1800,8 @@ step('live TV pause is off by default, kept, and records only an MPEG-TS channel
           iptv.lease(true, true);
           assert.strictEqual(iptv.nowPlaying().name, c.name, 'the channel playing full screen, by name');
           assert.strictEqual(iptv.nowPlaying().pl, xc);
+          assert.strictEqual(iptv.channelCard(xc + ':' + c.key).name, c.name, 'the app switcher names a channel');
+          assert.strictEqual(iptv.channelCard(xc + ':x999'), null);
           var onScreen = iptv.lastOnScreen();
           assert.strictEqual(onScreen.id.indexOf(xc + ':'), 0);
           assert.strictEqual(onScreen.stoppedAgo, 0);
@@ -2155,7 +2188,36 @@ step('radio stations a playlist marks are flagged in the lineup, and a group of 
                 assert.equal(live.fallback, 'https://backup.example/t1.m3u8');
               });
               assert.strictEqual(byName['Harbour TV'].radio, undefined);
-              iptv.playlistsAction({ action: 'remove', id: pl }, function () { done(); });
+              var station = byName['Mixed FM'], clock = Date.now();
+              iptv.init({ nowMs: function () { return clock; } });
+              iptv.lease(true, true, true, true, station.id);
+              assert.strictEqual(iptv.nowPlaying().track, undefined);
+              iptv.radioMeta(pl, station.key, function (meta) {
+                assert.strictEqual(meta.title, 'Night');
+                for (var read = 0; read < 10; read++) {
+                  assert.deepEqual(iptv.nowPlaying().track, { artist: 'Duo', title: 'Night' });
+                }
+                var icy = require('../server/lib/iptv-icy'), probe = icy.probe;
+                clock += 16000;
+                icy.probe = function (url, cb) { cb({ supported: true, title: '' }); };
+                try {
+                  iptv.radioMeta(pl, station.key, function () {});
+                  assert.strictEqual(iptv.nowPlaying().track.title, 'Night', 'one empty block does not hide the song');
+                } finally { icy.probe = probe; }
+                clock += 20000;
+                assert.strictEqual(iptv.nowPlaying().track, undefined, 'a stale song disappears');
+                assert.strictEqual(hits['/r3.mp3'], 1, 'dashboard reads made no further station request');
+                iptv.radioMeta(pl, station.key, function () {
+                  assert.strictEqual(iptv.nowPlaying().track.title, 'Night');
+                  iptv.lease(true, true, true, false, byName['Harbour TV'].id);
+                  assert.strictEqual(iptv.nowPlaying().track, undefined);
+                  iptv.lease(true, true, true, true, station.id);
+                  assert.strictEqual(iptv.nowPlaying().track, undefined, 'switching back waits for a fresh title');
+                  iptv.lease(false, false);
+                  iptv.init({ nowMs: Date.now });
+                  iptv.playlistsAction({ action: 'remove', id: pl }, function () { done(); });
+                });
+              });
             });
           });
         }, 200);
@@ -2314,9 +2376,74 @@ step('full-screen radio lease vetoes tvpower screen saver requests until release
   done();
 });
 
+step('status reports the TV\'s two-letter country code for default country lists', function (done) {
+  var countryFile = path.join(stateDir, 'country');
+  try { fs.unlinkSync(countryFile); } catch (e) {}
+  assert.strictEqual(iptv.status().country, '', 'empty when country file is absent');
+  fs.writeFileSync(countryFile, 'PL\n', 'utf8');
+  assert.strictEqual(iptv.status().country, 'pl', 'lowercased two-letter code');
+  fs.writeFileSync(countryFile, 'invalid\n', 'utf8');
+  assert.strictEqual(iptv.status().country, '', 'ignores non-two-letter values');
+  fs.unlinkSync(countryFile);
+  // Check the dashboard's default country selection helpers (uk/gb mapping and fallback).
+  // server/assets/ui/iptv.js uses modern browser JS (ES6+), which Node 0.10/0.12 cannot parse.
+  if (parseInt(process.versions.node.split('.')[0], 10) >= 8) {
+    var vm = require('vm');
+    var uiSrc = fs.readFileSync(path.join(__dirname, '..', 'server', 'assets', 'ui', 'iptv.js'), 'utf8');
+    var start = uiSrc.indexOf('const IPTV_ORG_COUNTRIES');
+    var end = uiSrc.indexOf('let homeGuideKey');
+    var ctx = {};
+    vm.runInNewContext(uiSrc.slice(start, end) + '\nthis.org = defaultIptvOrgCountry; this.radio = defaultRadioBrowserCountry; this.radioList = RADIO_BROWSER_COUNTRIES;', ctx);
+    assert.strictEqual(ctx.org('pl'), 'pl');
+    assert.strictEqual(ctx.org('gb'), 'uk');
+    assert.strictEqual(ctx.org('uk'), 'uk');
+    assert.strictEqual(ctx.org('jp'), 'uk', 'unlisted falls back to UK');
+    assert.strictEqual(ctx.org(''), 'uk');
+    assert.strictEqual(ctx.radio('pl'), 'PL');
+    assert.strictEqual(ctx.radio('fi'), 'FI');
+    assert.strictEqual(ctx.radio('uk'), 'GB');
+    assert.strictEqual(ctx.radio('gb'), 'GB');
+    ['ar', 'cn', 'co', 'jp', 'kr', 'sv'].forEach(function (cc) {
+      assert.strictEqual(ctx.radio(cc), cc.toUpperCase(), cc + ' is in the radio country list');
+    });
+    assert.strictEqual(ctx.radio('zz'), 'GB', 'unlisted falls back to GB');
+    var seenCodes = {};
+    ctx.radioList.forEach(function (entry) {
+      assert.ok(!seenCodes[entry[0]], 'no duplicate radio country code: ' + entry[0]);
+      seenCodes[entry[0]] = true;
+    });
+
+    // Editing a Polish radio source on a UK TV keeps PL across background reloads while the form is open.
+    var uiCtx = {
+      Promise: Promise, clearTimeout: function () {}, setTimeout: function () {}, activeTab: 'iptv',
+      q: function () { return null; }, renderHomeTv: function () {}, iptvNameTuner: function () {}, dragList: function () {},
+      homePost: function () { return Promise.reject(new Error('unused')); },
+      homeGet: function (u) {
+        if (u === '/api/iptv/playlists') return Promise.resolve({ country: 'gb', playlists: [{ id: 'pl1', kind: 'radiobrowser', country: 'PL' }] });
+        return Promise.reject(new Error('unused'));
+      }
+    };
+    vm.runInNewContext(uiSrc + '\nthis.load = homeTvLoad; this.open = homeTvOpenForm; this.close = function () { homeTvForm = null; }; this.country = function () { return radioBrowserCountry; };', uiCtx);
+    return uiCtx.load().then(function () {
+      assert.strictEqual(uiCtx.country(), 'GB');
+      uiCtx.open('radiobrowser', 'pl1');
+      assert.strictEqual(uiCtx.country(), 'PL');
+      return uiCtx.load();
+    }).then(function () {
+      assert.strictEqual(uiCtx.country(), 'PL', 'reload keeps the edited source country while the form is open');
+      uiCtx.close();
+      return uiCtx.load();
+    }).then(function () {
+      assert.strictEqual(uiCtx.country(), 'GB', 'reload returns to the TV country once the form closes');
+      done();
+    }, done);
+  }
+  done();
+});
+
 provider.listen(0, '127.0.0.1', function () {
   base = 'http://127.0.0.1:' + provider.address().port;
-  iptv.init({ stateDir: stateDir, clients: function () { return [CURL]; }, version: 'test', relayRetryMs: [], catchupMs: 0, requestGapMs: 20,
+  iptv.init({ stateDir: stateDir, clients: function () { return [CURL]; }, version: 'test', relayRetryMs: [], catchupMs: 0, requestGapMs: 20, allowLoopback: true,
     onChange: function () { changes++; } });
   iptv.start();
   run(0);

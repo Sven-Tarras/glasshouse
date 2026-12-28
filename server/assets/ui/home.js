@@ -828,6 +828,7 @@ function renderHome() {
     updateToggle(alt, { cls: on ? 'good' : 'idle', label: on ? t('common.on', 'On') : t('common.off', 'Off') });
     alt.disabled = !homeWritable();
   }
+  renderHomeSwitcher(st);
   const opensBar = !!st.enabled && st.layout?.homeOpensBar === true;
   // Beside Glasshouse Home, where the TV's Home key can open the Bar (not webOS 2 relay).
   const opensBarRow = q('home-opens-bar-row');
@@ -1326,6 +1327,41 @@ function homeToggleBarClock() {
   homeSaveLayout({ homeBarClock: homeLayout.homeBarClock === false });
 }
 
+// Each switch's row id and its layout key; only the inputs start switched on.
+const HOME_SWITCHER = { 'back-ask': 'backAsk', 'switcher-inputs': 'switcherInputs', 'switcher-channel': 'switcherChannel' };
+
+function homeSwitcherOn(id) {
+  const value = homeLayout[HOME_SWITCHER[id]];
+  return id === 'switcher-inputs' ? value !== false : value === true;
+}
+
+function renderHomeSwitcher(st) {
+  const action = st.layout?.backAction || 'switcher';
+  // Back and the channel's card belong to Glasshouse Home; the inputs show by remote button too.
+  const home = !!st.layout && !homeBarOn();
+  const shown = { 'back-ask': home && action === 'last', 'switcher-inputs': !!st.layout, 'switcher-channel': home };
+  const actionRow = q('home-back-action-row');
+  if (actionRow) actionRow.hidden = !home;
+  const select = q('home-back-action');
+  if (select) {
+    select.value = action;
+    select.disabled = !homeWritable();
+  }
+  Object.keys(HOME_SWITCHER).forEach(id => {
+    const row = q('home-' + id + '-row');
+    if (row) row.hidden = !shown[id];
+    const btn = q('home-' + id);
+    if (!btn || !st.layout) return;
+    const on = homeSwitcherOn(id);
+    updateToggle(btn, { cls: on ? 'good' : 'idle', label: on ? t('common.on', 'On') : t('common.off', 'Off'), on });
+    btn.disabled = !homeWritable();
+  });
+}
+
+function homeToggleSwitcher(id) {
+  homeSaveLayout({ [HOME_SWITCHER[id]]: !homeSwitcherOn(id) });
+}
+
 function homeToggleOpensBar() {
   homeSaveLayout({ homeOpensBar: homeLayout.homeOpensBar !== true });
 }
@@ -1722,7 +1758,7 @@ function renderHomeLauncher() {
   // Held to what installing an app from a file is.
   const uploadOff = st.launcherUpload === false;
   q('home-launcher-upload-off').hidden = !uploadOff;
-  if (uploadOff) q('home-launcher-pick').disabled = true;
+  if (uploadOff) ['home-launcher-pick', 'home-launcher-save'].forEach(id => { const b = q(id); if (b) b.disabled = true; });
   const url = q('home-launcher-url');
   const ownWeb = kept.filter(l => l.id === 'own' && l.kind === 'web')[0];
   if (url && ownWeb && !url.value && document.activeElement !== url) url.value = ownWeb.address;
