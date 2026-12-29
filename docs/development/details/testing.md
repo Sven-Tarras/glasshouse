@@ -140,7 +140,9 @@ including `dev-ruc-ngfts.tv.wiselg.com`, wait for clock sync, then enter the
 table on both address families. AirPlay's MFi key check is skipped, through `/tmp/mfi_key_requested`, only while the table blocks the TV's country's time server: with Everything once the clock is set, not with Ads & telemetry or before the clock, a file left by the daemon gives way to the directory, and switching off removes Glasshouse's folder but leaves one still holding another tool's. Other blockers' sinkholes are carried over
 from a file Glasshouse did not write and from under the table's own `# Kept
 from /etc/hosts` header, including with only TV updates blocked, and stay when
-a tier is switched off while the tier's own names go.
+a tier is switched off while the tier's own names go. It also checks that
+`collectPrivacy` starts independent reads in parallel, coalesces concurrent
+calls and drops in-flight batch attachment after `clearCache`.
 
 Content Store interface and recommendation hosts are blocked on both address
 families only in Everything, before and after clock sync. Tests cover bare
@@ -171,9 +173,22 @@ the resolver to TCP, and an address no longer used is closed.
 hidden without app sandboxes, a row per app with its servers escaped, the
 editor filled in, and a refused address shown beside the field.
 
-`test-remotebattery.js` checks LG's `mrcu/getDeviceInfo` responses (numeric and
-stepped `"HIGH"` / `"MID"` / `"LOW"`, which take precedence over Bluetooth),
-Bluetooth GATT fallback on webOS 9 and 10 when `getDeviceInfo` returns `"-"`,
+`test-appvpn.js` checks the VPN for apps against a stand-in for GlassTunnel's
+Luna service: nothing asked without GlassTunnel, its profiles and errors as the
+dashboard gets them, a choice passed on, only an `http` or `https` address for new
+files let through, and Home waiting for an app's VPN, but not for long.
+`test-appvpn-ui.js` runs its section of the Apps tab on Node 8 and
+later: hidden without GlassTunnel, states and escaping, an app given a profile,
+GlassTunnel's page opened for new files, and any other kind of address not. The TV app's lists are used with
+the remote's keys in `scripts/check-dashboards.js`.
+
+`test-remotebattery.js` checks LG's `mrcu/getDeviceInfo` responses (numeric
+readings taking precedence over Bluetooth, and stepped `"HIGH"` / `"MID"` /
+`"LOW"` readings on older stacks or as a fallback when GATT fails),
+Bluetooth GATT reads on webOS 9, 10 and 11, keeping the last exact charge when
+a GATT read fails and the cached percentage still fits the reported step,
+retrying after five minutes rather than an hour when only a coarse step could
+be read on a GATT platform,
 short and full service UUIDs, missing or unreadable battery characteristics,
 unavailable service enumeration, mismatched or ambiguous paired remotes,
 disconnect cleanup, read throttling, and readings cached by Bluetooth address.
@@ -303,7 +318,9 @@ skip unavailable outputs in Glasshouse Settings. The Audio browser check
 also verifies that a blocked WOWCAST preference can be cleared.
 `test-audio-output-preference.js` covers hiding unpaired outputs, retaining
 saved unavailable choices, refusing blocked writes and reconnecting a
-paired WOWCAST soundbar when restoring its preference.
+paired WOWCAST soundbar when restoring its preference. `test-lgsettings.js`
+also checks that `collect` reads stores in parallel and skips
+`getSystemSettingDesc` when none of a store's returned rows need descriptions.
 
 `test-picture-times.js` checks picture profiles used at a time of day: from one's time to the next, on each input as it comes on screen, after the TV was off, and never over a picture that is not a saved one or one chosen by hand.
 
@@ -322,20 +339,20 @@ shows the Picture tab.
 
 | Check | What it catches |
 | :--- | :--- |
-| [`check-es5.py`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L27-L28) | Newer JavaScript in the on-TV server or the TV app. webOS 2 runs node 0.10 and webOS 4 (the B8) 0.12, where it is a parse error and the server never starts. |
-| [`Modules parse`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L30-L31) | A syntax error in `tvweb.js` or a server module. |
-| [`check-ui-ids.py`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L33-L34) | An element the dashboard's script reaches for that the page no longer has. |
-| [`check-module-calls.py`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L38-L39) | A call to something a server module no longer exports, such as a caller left behind by a rename. TypeScript reads it as `any` in JavaScript, so only this finds it. |
-| [`check-strings.py`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L41-L42) | Rejects blank translations, dashboard text without a key and English joined from pieces with `+`. Lists outdated translations and counts blank ones as missing. [Translating the dashboards](../../STRINGS.md) has the rules. |
-| [`check-screensavers.py`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L44-L45) | Blank translations in screen saver names, descriptions or choices, QML that the TV's QtQuick version cannot load, `entityList` manifest bounds, `settings` and the values options give them, and placeholders (`level`, `stats`, `choice`, `ha`, `ha-list`, `color`) a folder's `uses` does not name. |
-| [`check-drift.py`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L47-L48) | The [entity reference](../../HOME-ASSISTANT-ENTITIES.md) out of step with the entities the server publishes, a dashboard file missing from `deploy.sh`'s list, which would never be installed, and [the remotes page](../remotes.md) that is not what the remote catalogue makes. [The remote keys page](../remote-keys.md) is checked by `test/test-remote-keys-doc.js` instead, with each key's LG button name against a TV's key table. |
-| [`check-entity-stability.py`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L51-L52) | A Home Assistant entity from the last release that has gone, been renamed or changed domain, which leaves it unavailable and stops every automation that used it. A deliberate removal is listed in [`scripts/retired-entities.txt`](https://github.com/rorygallagher2024/glasshouse/blob/main/scripts/retired-entities.txt) with the reason. |
-| [`shellcheck`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L55-L56) | Mistakes in `deploy.sh`, `tvwebctl`, the boot script, `check-all.sh` and `tv.sh`. |
-| [`TypeScript`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L58-L59) | Type errors, from the JSDoc types in the server's JavaScript. |
-| [`check-entities.py`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L61-L62) | A Home Assistant entity reading a field the TV's telemetry does not have, checked against a B8's real telemetry. A field read with a fallback (`else`, or `or` another field) may be absent. |
-| [`check-upgrade.js`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L65-L66) | A release the updater already installed on a TV would refuse. The updaters of the latest release and the oldest still in use install the change in place, from a local copy, as a TV does when it updates; 0.82.0 and 0.82.1 could not be installed that way (#586). |
-| [`Package build`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L69-L95) | The Homebrew Channel `.ipk` still builds, and passes the Homebrew Channel's own compatibility check for webOS 2.2 and later, the oldest confirmed (a 49LF632V). |
-| [`Unit tests`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L101-L150) | Each part of the server, and one suite that starts the whole server against a fake TV and MQTT broker, with a TV that answers, one that answers late, wrongly or not at all, MQTT disabled, and a Glasshouse Home file missing, and checking the dashboard keeps answering and telemetry keeps flowing. |
+| [`check-es5.py`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L30-L31) | Newer JavaScript in the on-TV server or the TV app, and characters above `U+00FF` in server JS files (which force V8 to keep module sources as 2-byte UTF-16). webOS 2 runs node 0.10 and webOS 4 (the B8) 0.12, where ES6 is a parse error and the server never starts. |
+| [`Modules parse`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L33-L34) | A syntax error in `tvweb.js` or a server module. |
+| [`check-ui-ids.py`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L36-L37) | An element the dashboard's script reaches for that the page no longer has. |
+| [`check-module-calls.py`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L41-L42) | A call to something a server module no longer exports, such as a caller left behind by a rename. TypeScript reads it as `any` in JavaScript, so only this finds it. |
+| [`check-strings.py`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L44-L45) | Rejects blank translations, dashboard text without a key and English joined from pieces with `+`. Lists outdated translations and counts blank ones as missing. [Translating the dashboards](../../STRINGS.md) has the rules. |
+| [`check-screensavers.py`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L47-L48) | Blank translations in screen saver names, descriptions or choices, QML that the TV's QtQuick version cannot load, `entityList` manifest bounds, `settings` and the values options give them, and placeholders (`level`, `stats`, `choice`, `ha`, `ha-list`, `color`) a folder's `uses` does not name. |
+| [`check-drift.py`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L50-L51) | The [entity reference](../../HOME-ASSISTANT-ENTITIES.md) out of step with the entities the server publishes, a dashboard file missing from `deploy.sh`'s list, which would never be installed, and [the remotes page](../remotes.md) that is not what the remote catalogue makes. [The remote keys page](../remote-keys.md) is checked by `test/test-remote-keys-doc.js` instead, with each key's LG button name against a TV's key table. |
+| [`check-entity-stability.py`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L54-L55) | A Home Assistant entity from the last release that has gone, been renamed or changed domain, which leaves it unavailable and stops every automation that used it. CI fetches the project's release tags so the check also works on forks without tags. A deliberate removal is listed in [`scripts/retired-entities.txt`](https://github.com/rorygallagher2024/glasshouse/blob/main/scripts/retired-entities.txt) with the reason. |
+| [`shellcheck`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L58-L59) | Mistakes in `deploy.sh`, `tvwebctl`, the boot script, `check-all.sh` and `tv.sh`. |
+| [`TypeScript`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L61-L62) | Type errors, from the JSDoc types in the server's JavaScript. |
+| [`check-entities.py`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L64-L65) | A Home Assistant entity reading a field the TV's telemetry does not have, checked against a B8's real telemetry. A field read with a fallback (`else`, or `or` another field) may be absent. |
+| [`check-upgrade.js`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L68-L69) | A release the updater already installed on a TV would refuse. The updaters of the latest release and the oldest still in use install the change in place, from a local copy, as a TV does when it updates; 0.82.0 and 0.82.1 could not be installed that way (#586). Each must also leave `bin/homerelay` and `bin/libglasshouse-keys.so` on the TV. |
+| [`Package build`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L72-L104) | The Homebrew Channel `.ipk` still builds, and passes the Homebrew Channel's own compatibility check for webOS 2.2 and later, the oldest confirmed (a 49LF632V). It also fails when either committed native binary differs from what its source builds. |
+| [`Unit tests`](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L110-L159) | Each part of the server, and one suite that starts the whole server against a fake TV and MQTT broker, with a TV that answers, one that answers late, wrongly or not at all, MQTT disabled, and a Glasshouse Home file missing, and checking the dashboard keeps answering and telemetry keeps flowing. |
 
 No unit test runs a TV's own commands on the computer it runs on. A module
 that restarts LG's services, such as `apps.js` and `samrescan.js`, takes the
@@ -346,7 +363,7 @@ Linux computer for a password and could end a Mac's own processes (#918).
 ## On each supported TV's node
 
 The unit tests run on node 0.10 (webOS 2, a 49LF632V), 0.12 (webOS 4, the B8), 8.12 (webOS 6), 16
-(webOS 9, the C2), 20 and 24, each in parallel in the [`tv-node` job](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L101-L150). A computer's node
+(webOS 9, the C2), 20 and 24, each in parallel in the [`tv-node` job](https://github.com/rorygallagher2024/glasshouse/blob/main/.github/workflows/checks.yml#L108-L157). A computer's node
 accepts calls an older one lacks.
 
 Now and then a unit-test job's runner used to stop answering: the job was cancelled at 10 minutes and GitHub kept no log of it. The last of those runners showed `tvwebctl` running, beside `server-boot` or on its own. That suite drives the real watchdog, which finds what to stop by pid file and by pattern across every process it can see, so CI leaves it out of run-all (`TEST_SKIP=tvwebctl`) and runs it in a step of its own, in a process namespace (`unshare --pid --mount-proc`) where it sees and can stop only its own processes. Its release of LG's Home is a stub there (`TVWEB_RELEASE`), so the runner never runs the TV's. The step runs as root, which the runner cannot stop at the job's time limit, so `timeout` ends the suite after 150 s and lists the processes left with what each waits on, and each `tvwebctl` command it runs fails it after 30 s.
@@ -447,7 +464,7 @@ compositor replacement and retrying removal after a failed check.
 The Server tab check hides the switch on an unknown build and exercises both
 directions on a simulated supported build.
 
-The dashboard checks open the Server tab: **Ask on the TV** follows the daily check, Advanced keeps its groups, an SSH key with no comment is numbered, and About's links are there once.
+The dashboard checks open the Server tab: **Ask on the TV** follows the daily check, Advanced keeps its groups, an SSH key with no comment is numbered, and About's links are there once. The compatibility report check compares the preview and copy text with the GitHub form fields, skips unknown versions and checks that a stats refresh cannot change what gets shared.
 
 The dashboard checks exercise **Colour** and **Transparency** on the Appearance tab and in the TV app: each saved with its key alone, drawn in the preview, drawn back when the TV refuses it, and the tab left out where Glasshouse Home cannot run. They also cover cached Glasshouse Bar tiles and active Home Assistant devices. `test-home.js` checks that the previous Input bar preference survives colour changes. `test-settingsbar.js` checks that the drawer receives it.
 
@@ -465,9 +482,11 @@ With Apps as cards off, upload, replace and remove an app icon in Home → Rows 
 
 `test-home-preview-handoff.js` checks that a moving row positions the preview once per frame and an instant jump positions it immediately.
 
+`test-home-darkening.js` checks that Home's **Darkening** setting eases both the scrim and the wallpaper's time-of-day dimming, so **Off** (0%) shows image and video wallpapers at full brightness while 100% keeps the slot dimming and idle video fade-outs are left untouched.
+
 `test-home-video-idle.js` checks that Home's video background fades out and lets the video go after two minutes without a key, that a key plays it again, and that with the TV's screen saver time known it plays until that time and then asks for the screen saver; `test-home.js` that the heartbeat brings that time from LG's settings and that the screen saver is started only with the view in front and the TV awake.
 
-`test-home.js` also checks the lines and the board beside the clock: lines from entities chosen on the dashboard are read through Home Assistant at most every 30 seconds and kept when a read fails, and lines and a board Home Assistant pushes are capped, cleared by an empty push and not shown without MQTT. `test-news.js` checks the news feeds: titles read from RSS 2.0, RSS 1.0 and Atom, decoded and stripped of markup; feeds kept to three http or https addresses; each read every 10 minutes at most, 2 after a failure, keeping its last headlines; and the feeds' headlines taking turns.
+`test-home.js` also checks the lines and the board beside the clock: lines from entities chosen on the dashboard are read through Home Assistant at most every 30 seconds, or at each heartbeat while Home Assistant pushes changes, and kept when a read fails, they are read again too where webOS 11 runs Home from the start copy with nothing mounted, and lines and a board Home Assistant pushes are capped, cleared by an empty push and not shown without MQTT. It checks too that the input the TV starts on opens Home where webOS 11 runs it from the start copy, and goes on waiting while LG's Home is in its own place or the TV refuses the copy. `test-news.js` checks the news feeds: titles read from RSS 2.0, RSS 1.0 and Atom, decoded and stripped of markup; feeds kept to three http or https addresses; each read every 10 minutes at most, 2 after a failure, keeping its last headlines; and the feeds' headlines taking turns.
 
 `test-updateask.js` checks **Ask on the TV**: a release the update check finds is asked about after a wake, with Later focused and its summary cut at a sentence to fit, not over another question, which it waits for; Update now installs it, followed on the card a step at a time from the updater's state (or with a notice where the card cannot), and a failed install says so on the card and in a notice; an answer is remembered so the release is not asked about again, a question left unanswered is asked again, and nothing is asked with the switch, the daily check or controls off.
 
@@ -498,9 +517,11 @@ controls until the file is repaired and the server restarted.
 `test-config-unreadable.js` checks that a setting saved while `config.json` cannot be read, as after a hand edit left a trailing comma, is refused and leaves the file as it was, where it used to replace the file with that one setting.
 
 <a id="remote-diagram"></a>
+The STB Power tests in `test-remotekeys.js` and `test-notifications.js` check profile changes, matching the physical press to LG’s setup alert and running the assignment only after a successful dismissal.
+
 The Remote browser check covers three handset shapes and the generic diagram for multiple or unknown remotes. The three buttons at the bottom are checked on the MR18, MR19 and MR20, which share a shape. It selects Green and then Red on the handset, assigns brightness to Red, and checks the changed marker, the list entry and the layout of the brightness controls. It also checks that closing a picker shows any changes made while it was open.
 
-`test-remotes.js` checks `lib/remotes.json` and `lib/remotes.js`: every key in the catalogue is one the Remote tab can set with known evidence, every named image exists, names find their remote regardless of prefix or spacing, and off-remote keys fold only when every detected remote is catalogued with a finished list. `test-remotedetect.js` checks `lib/remotedetect.js`: reading the paired remote and `lginput2` presses from the tail of `/var/log/messages` (including classic syslog dates), remembering seen names without addresses, the 30 s cache, input device family hints, and the 30-day automatic selection window.
+`test-remotes.js` checks `lib/remotes.json` and `lib/remotes.js`: List and Guide are both available on the MR18, every key in the catalogue is one the Remote tab can set with known evidence, every named image exists, names find their remote regardless of prefix or spacing, and off-remote keys fold only when every detected remote is catalogued with a finished list. `test-remotedetect.js` checks `lib/remotedetect.js`: reading the paired remote and `lginput2` presses from the tail of `/var/log/messages` (including classic syslog dates), remembering seen names without addresses, the 30 s cache, input device family hints, and the 30-day automatic selection window.
 
 `test-boothook.js` runs the boot hook's part that stops LG's Home against a process that is slow to close and one that ignores the request, and checks that Glasshouse Home is opened once, after it has gone (#2310). `test-home.js` checks that a page the app manager has lost track of is ended before Home is opened again.
 
@@ -644,7 +665,7 @@ The bar checks cover the same space on every side of Glasshouse Bar's tiles, app
 
 The Home Assistant bar page test checks that an unchanged poll skips rendering, translated hints still update and a late response cannot undo a device action. The next fresh poll can still report that the device reverted.
 It also checks that a click above the shade closes the bar, a click on the bar keeps it open, and an open entity card closes first.
-The Input bar, the app switcher and the channel list are checked in the same way, and a click after the wheel, or another press of the button, takes the highlighted item wherever the pointer rests. A step in the channel list must keep the rows it does not change. A radio screen's drawing must go on at half size behind the list, the guide or another window such as Glasshouse Bar, and return to full size after.
+The Input bar, the app switcher and the channel list are checked in the same way, and a click after the wheel, or another press of the button, takes the highlighted item wherever the pointer rests. A step in the channel list must keep the rows it does not change. A radio screen's drawing must keep full size, fade out and pause behind the list, the guide or another window such as Glasshouse Bar, and resume after.
 
 The Home availability check verifies that Home, Minimal and uploaded launchers show their own wheel instructions. LG Home and external pages hide the selector. It also covers a TV with neither Glasshouse Home nor LG's Home's options, which has no Home tab; one with LG's Home's options alone, which shows them, Open Home at power-on usable among them, without Glasshouse Home's switch or options; Glasshouse Home switched on, which leaves LG's Home's layout and hidden system apps out; and with live preview enabled, standalone webOS 6 keeping Preview sound, Keep the preview on and Preview in the tile visible while webOS 4 hides them. `visitHomeUpDown` moves along a row of apps over wider input tiles and checks Down reaches the input under the app, and Up the app over the input, not the tiles last focused there. `visitHomePointerOff` switches the pointer off: the cursor is hidden through `PalmSystem. `visitHomePreviewWebos4` has the view report webOS 4.4.3 and a channel answer no signal, as a C8 does: the TV tile's channel plays as `service/webos-broadcast`, and stays up once playing rather than being blanked as off air. `visitInputBarBehindHome` opens the input bar with HDMI 2 last watched: under a Home screen, OK on it switches to it; on screen, OK switches to nothing. `visitInputBarSwitchOnOk` checks that an arrow step switches a second later by default, and with Switch only on OK not until OK. `visitHomeBarPrewarm` opens Glasshouse Bar under a simulated preload: while hidden, it renders the cached row and fetches app icons without showing the window, and when `webOSRelaunch` opens it with a changed active input, it updates the `.now` marker without replacing the rendered icon DOM node; it also verifies a preload relaunch while open is ignored, a distinct keyfilter `press` closes it at once, a duplicate `press` leaves it closing, and another distinct `press` cancels the fade-out. `visitHomeBarScroll` checks that a row longer than the screen moves a tile a notch of the wheel and back, steps along while the pointer rests at its far end, stops when it leaves, and jumps rather than glides with Smooth scrolling off. `visitHomeBarIconsReady` checks that the Bar's icons are images decoded in the frame that draws them, that it keeps them beside its cached row, and that opened again with the icon server down it draws every one from what it kept. `visitHomeBarTiles` checks that AirPlay hidden as an app stays out of the Bar, that AirPlay only among the inputs is drawn as an input with its icon, and that Screen Share opens with Home Hub's guide parameter. `visitHomeBarHaTile` checks that the optional Home Assistant shortcut tile stays hidden when off and launches `com.tvweb.habar` when enabled. `visitHomeHaRow` checks that Glasshouse Home's Home Assistant row stays hidden while opted out, toggles switches and flashes scenes on OK, steps adjustable entities via both `Channel Up`/`Down` and clickable step buttons while leaving `Up`/`Down` for row navigation, and `test-home.js` checks opt-in `haRow` / `haBarInHomeBar` persistence and `haBar` availability gating. `visitHomeReturnOnce` returns to the view as a relaunch and the page shown again, in both orders, and checks each asks for the catalogue and what is on once and, given a catalogue with the `rev` it has, leaves the rows' tiles in place. `visitHomePreviewSize` measures the preview at Small, Medium and Large in both views: 356×200, 512×288 and 640×360, each with the small one's top right corner, and the rows starting below the picture. `visitHomePreviewSizeDetails` turns on the picture details with a Medium or Large preview in both views: the input's name sits under the preview on the left, the details on the right without overlapping it, Last watched is hidden beside it, and the rows start below both. `test-home-lg-options.js` checks the server's side: the Home tab offered for hiding system apps on webOS 3.8, and for Open Home at power-on alone, the options only sent when asked for, no tab with none of them, and hiding system apps neither offered nor switched on under Glasshouse Home. `test-tile-hiding-handover.js` checks its handover to Glasshouse Home: the apps it hid hidden there, those in More apps kept, and sam never restarted for it.
 
@@ -696,7 +717,9 @@ The Home pulse check reads the animation on the app in focus as a square tile, a
 
 The Home return check simulates the previous app still covering Home on the first heartbeat. The page must leave its resting state promptly whether webOS shows the page or sends the relaunch first.
 
-The Home launcher check simulates a failed Prism 3D download and a retry. The picker must show the error, keep the current launcher selected and show just one Prism 3D card after installation. Opening the picker with no community launchers installed must make no catalogue request.
+The Home launcher check verifies that a refresh keeps keyboard focus and the original preview image. It simulates a failed Prism 3D download and a retry. The picker must show the error, keep the current launcher selected and show just one Prism 3D card after installation. Opening the picker with no community launchers installed must make no catalogue request.
+
+The Inputs check verifies that the No Signal gallery marks exactly one screen as selected.
 
 The web dashboard check moves the pointer over disabled buttons and presses them. Their colours and position must stay fixed, the row underneath must receive no click, and enabled buttons must still respond to hover.
 
@@ -947,7 +970,7 @@ up, and the lineup's channel plays from the new link.
 `test-iptv-parse.js` feeds IPTV's readers in chunks of every size,
 from one character up: an M3U with a BOM, CRLF, a name with commas after a
 quoted group with commas, `#EXTGRP`, `#EXTVLCOPT` and `|User-Agent=` headers,
-`#KODIPROP` DRM, films and series to leave out, a bare URL, a multicast link
+`#KODIPROP` DRM (on DASH kept for the player, also before `#EXTINF`; on HLS marked), Kodi's stream and manifest headers before `#EXTINF`, films and series to leave out, a bare URL, a multicast link
 and comma lists of guide links; Xtream's JSON with brackets and escaped
 quotes inside strings, and a refusal object where the list should be; an
 XMLTV guide with a DTD whose entity must not expand, CDATA, numeric entities,
@@ -1036,6 +1059,8 @@ the PIN, which is set once and kept as a hash, checked with five wrong tries
 a minute, and cleared only from a dashboard, unlocking every channel.
 It is skipped where there is no curl. `test-iptv-drm.js` checks which HLS keys the TV's player cannot use,
 and the resolving of a master playlist's first variant.
+`test-iptv-catchup.js` checks an M3U's own catch-up against webos-iptv-player's examples: which attributes give a channel an archive and for how long, the `#EXTM3U` line's as defaults, what is left out (`vod`, `{catchup-id}`, a start to the day), each type's address, the variables with their shifts and formats, the correction, the TV's local time, and that an address on the TV itself is refused, however it is written, unless `allowLoopback` is on. `test-iptv.js` reads such a playlist through the worker: a channel naming its own catch-up ends the header's for the others, the template stays out of the lineup, and `/api/iptv/catchup` builds the address, up to now for a programme still on, and none outside the archive, for a channel without one or, without `allowLoopback`, on the TV itself.
+`test-iptv-dash.js` checks DASH channels' DRM: Kodi's three ways of writing it, ClearKey keys in each form, an MPD's `ContentProtection` and `default_KID`s, and Home's DASH player against a stand-in DRM service and Shaka Player. A clear channel gets the TV's player through `mediaOption`; PlayReady loads a client, sends its licence server and custom data and unloads it, a channel change waiting for the last unload and dropping a load it superseded; Widevine and ClearKey load Shaka once, with a licence's headers on licence requests only, the next channel waiting for its destroy; licence requests are refused to the TV itself (also in decimal, hex and IPv4-mapped forms) and to the page's own origin, their headers go only to the licence server's origin (scheme, host and port), and a licence or ClearKey keys that a redirect brought from another origin are refused; a licence server on the TV itself is dropped from a playlist; a ClearKey server is asked for an MPD's key IDs; a DRM failure is said at once and anything else reconnected; an M3U's DASH archive plays through the same player with the channel's DRM. `test-iptv.js` reads a playlist of DASH channels through the worker: DRM on HLS is marked, the licence stays out of the lineup, and `/api/iptv/stream` gives each channel's DRM, from the playlist or its MPD, an MPD naming another system being marked when checked.
 
 The XMLTV test keeps the subtitle for recordings and checks the title boundary when the name includes a colon. Whitespace around the name and a blank subtitle are covered. The browser checks the bold episode heading above the synopsis for separate and combined fields.
 
@@ -1339,7 +1364,7 @@ create no Home Assistant diagnostic entities or diagnostic MQTT publications.
 
 The saver entity slots check gives Home Assistant: Ambient's first slot an entity and expects its Label row at once, with the field still focused, then confirms a label with Tab while typing in the next field and expects that field to keep its focus and text.
 
-The saver settings check changes a select, a toggle and a slider of a screen saver's own and expects one save with all three, a refused color put back, and **Undo all changes** only while something is changed. Its preview page is told of a slider as it moves, and cannot reach the dashboard.
+The saver settings check changes a select, a toggle and a slider of a screen saver's own and expects one save with all three, a refused color put back, and **Undo all changes** only while something is changed. Boxes ticked at the end of a long list are saved together, and the list stays there when it is drawn again. Its preview page is told of a slider as it moves, and cannot reach the dashboard.
 
 The Inputs and Remote dashboard check covers Remote appearing from Control without fetching the Apps catalogue, including a TV with only Quick Access, the inputs and their switches, the
 Input key's choice of LG's list or the input bar, the No Signal switch, remote
@@ -1374,7 +1399,7 @@ before closing each page, so pending stats replies cannot outlive the page.
 
 `test-remote-numberpad.js` checks the five navigation keys, arrow repeats, conflicting assignments, stale confirmations, rollback, restart and a settings backup restored with navigation on. It checks that the five keys still navigate until the switch goes off and the restored presses and holds take effect. `test-remotekeys-ui.js` checks the confirmation list, cancel and the switch in read-only mode.
 
-`test-remotekeys-ui.js` checks the Remote tab's number pad (a press and a hold for each number, Quick Access's hold gone once the press is set, a hold of its own in its place where the TV allows one, and which numbers show for a remote without them) and the Audio tab's volume rows. The Remote folding dashboard check sets a hold through the picker's search and resets every button.
+`test-remotekeys-ui.js` checks the Remote tab's number pad (a press and a hold for each number, Quick Access's hold gone once the press is set, a hold of its own in its place where the TV allows one, and which numbers show for a remote without them), that off-remote buttons sold elsewhere stay hidden while folding and reappear when folding is off, unknown or changed, and the Audio tab's volume rows. The Remote folding dashboard check sets a hold through the picker's search and resets every button.
 
 `test-remote-availability.js` checks the lightweight Remote availability route: Quick Access needs one settings read, remote keys are checked only as a fallback, and neither path collects the Apps catalogue or writes settings.
 
@@ -1398,6 +1423,10 @@ The TV dashboard browser check switches screenshots on, verifies the saved count
 `test-remotekeys-colors.js` checks webOS 11 color shortcuts: the four dashboard keys and launch choices, physical presses without delayed Qt duplicates, app and HDMI targets, persistence across initialization, removal and restore, operation without MQTT, no native key-handling changes, and omission where the input reader or native filters are unavailable. Its temporary files and assertions use APIs available on Node 0.10, as do the other remote-key suites.
 
 `test-remotekeys-channels.js` checks the webOS 11 fallback for Channel up and Channel down when `lib/guidepatch` has no build for the TV: both keys offered with app and HDMI choices only (`observedChannel`), physical evdev launch (`402`/`403`) ignoring mismatched codes, refusal of Nothing and logged actions, persistence across initialization, removal and restore, and omission where the input reader or native filters are unavailable.
+
+`test-nativekeyfilter.js` checks the webOS 11 native Weston key filter module: default `/run/tvweb/keyfilter` paths, `0700`/`0600` directory, config and socket modes, binary config encoding, content-hashed `.so` staging at index 0 of `com.webos.surfacemanager.keyFiltersCpp`, idempotency when unchanged, hot-upgrade cleanup, `AF_UNIX` event packet validation, synchronous 1-byte `'A'`/`'H'`/`'N'` ACK responses without waiting for EOF, held-socket press/release tracking, orphan release rejection (`'N'`), `onCancel` on unexpected held-socket close and malformed follow-up packets, dropping stale events when the ACK write fails with `EPIPE`, temporary `passThrough` bypass, fail-open empty config, and `restore()`. `test-remotekeys-nativefilter.js` exercises `remotekeys.js` end-to-end over the socket: default-off gating via `nativeKeyFilterAllowed`, live enable/disable through `controls.doControl('setNativeKeyFilterAllowed', ...)` and `routes.updateSummary().allowNativeKeyFilter` (including `null` when unavailable), `'A'`/`'H'`/`'N'` ACK verification, full key/choice exposure, `ai` to `voice` migration, legacy `remotekeys-lg.json` cleanup without running `guidepatch`, apps, add-on actions, Nothing, Screen off and Power off on release, Settings Bar read-ahead, hold-only hand-back (`<= 511`) and refusal (`> 511`), Brightness repeat pacing, Home Assistant press and hold events, Home Bar short/hold handling, orphan release/repeat rejection, lost-release cancellation (including overdue hold timers, Home 800 ms hold, Home Assistant `hold_stop`, and stale close after a second press), and `restore()`. `native/keyfilter/build.py --test` checks the shared C config parser, protected key denylist, `/run/tvweb/keyfilter/` socket path restrictions, ACK and cooldown constants, monotonic timeout cooldown helpers, held-slot allocation/eviction, and emitted ARM32 ELF32 `.so` headers, `.bss` layout, and `.hash` exports.
+
+`test-remotekeys-nativefilter-guidepatch.js` checks that enabling the native key filter unmounts active `lib/guidepatch.js` bind-mounts and deletes its channel override file only after installing the plugin (skipping compositor restarts when nothing is mounted or only the override file remains), defers unmounting while Live TV or a `VDEC` decoder is active (`#2422`) and finishes via `foregroundChanged`, leaves `guidepatch` alone if installing the plugin fails, and re-applies `guidepatch` when disabled.
 
 `test-externalpq-route.js` exercises the stored calibration POST route: missing
 and wrong bearer tokens are refused before reading files, malformed JSON is

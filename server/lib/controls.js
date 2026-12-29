@@ -177,6 +177,8 @@ var usbPowerModule = null;
 var inputTypeModule = null;
 /** @type {typeof import('./homebar')} */
 var homeBarModule = null;
+/** @type {typeof import('./remotekeys') | null} */
+var remoteKeysModule = null;
 var republishDiscoveryFn = null;
 var deviceNameChangedFn = null;
 var tvAppFn = null;
@@ -720,7 +722,11 @@ function doControl(action, value, cb, verifyRouting) {
 
     case 'launch_app':
     case 'launchApp':
-      var appId = String(value || '').trim();
+      var rawApp = value && typeof value === 'object' ? value.id : value;
+      var appParams = value && typeof value === 'object' && value.params && typeof value.params === 'object' && !Array.isArray(value.params)
+        ? value.params
+        : null;
+      var appId = String(rawApp || '').trim();
       if (!appId) return cb({ ok: false, error: 'missing app id' });
       // Home Assistant sends ids, but a name is accepted too, matched loosely.
       var apps = telemetry.getInstalledApps() || [];
@@ -731,7 +737,8 @@ function doControl(action, value, cb, verifyRouting) {
           if (String(apps[ai].title || '').toLowerCase() === want) { appId = apps[ai].id; break; }
         }
       }
-      return luna('com.webos.applicationManager/launch', { id: appId }, function (r) {
+      var launchPayload = appParams ? { id: appId, params: appParams } : { id: appId };
+      return luna('com.webos.applicationManager/launch', launchPayload, function (r) {
         cb({ ok: !!(r && r.returnValue) });
       });
 
@@ -1026,20 +1033,15 @@ function doControl(action, value, cb, verifyRouting) {
       return privacy.clearAdCookies(cb);
 
     /*
-     * Sleep timer. Accepted values are off, 10, 30, 60, 90, 120 - 15 is
-     * rejected by the settings service despite being an obvious guess.
+     * Sleep timer. Accepted values are off, 10, 30, 60, 90, 120.
+     * Arms the real countdown via tvReservationAgent/timer/sleep/add, falling
+     * back to time.sleepTimer in settingsservice on TVs without that service.
      */
     case 'sleepTimer':
-      var st = String(value == null ? 'off' : value).trim();
-      if (SLEEP_TIMER_VALUES.indexOf(st) === -1) {
-        return cb({ ok: false, error: 'sleep timer must be one of ' + SLEEP_TIMER_VALUES.join(', ') });
-      }
-      return luna('com.webos.service.settings/setSystemSettings',
-                  { category: 'time', settings: { sleepTimer: st } },
-                  function (r) {
-                    telemetry.clearCache();
-                    cb({ ok: !!(r && r.returnValue) });
-                  });
+      return timers.setSleepTimer(luna, value, function (r) {
+        if (r && r.ok && telemetry) telemetry.clearCache();
+        cb(r);
+      });
 
     // Front panel LEDs. Both live in the "option" category.
     /*
@@ -1747,6 +1749,11 @@ function doControl(action, value, cb, verifyRouting) {
         cb({ ok: true, on: dimOn });
       });
 
+    // Start after: minutes of inactivity before LG's idle screen saver starts (webOS 10+: 3, 10, 20 or 30).
+    case 'screensaverIdleTimer':
+      if (!screensavers) return cb({ ok: false, error: 'screensavers module not available' });
+      return screensavers.setIdleTimer(value, cb);
+
     // Poweroff after: minutes of screen saver before standby, 0 or blank for off.
     case 'screensaverPowerOff':
       var offMin = saverPowerOff.parseMinutes(value);
@@ -1831,6 +1838,27 @@ function doControl(action, value, cb, verifyRouting) {
         if (err) return cb({ ok: false, error: 'could not save setting: ' + err.message });
         if (config) { config.allowExperimentalScreensavers = allowSs; delete config.allowOnWebos10; }
         cb(getUpdateSummary());
+      });
+
+    case 'setNativeKeyFilterAllowed':
+      var allowNativeKf = (value === true || value === 'on' || value === 'true');
+      if (allowNativeKf && !(remoteKeysModule && remoteKeysModule.nativeFilterPossible && remoteKeysModule.nativeFilterPossible())) {
+        return cb({ ok: false, error: 'not offered on this TV' });
+      }
+      if (!writeSettingsFn) return cb({ ok: false, error: 'no writeSettings handler configured' });
+      return writeSettingsFn({ allowNativeKeyFilter: allowNativeKf }, function (err) {
+        if (err) return cb({ ok: false, error: 'could not save setting: ' + err.message });
+        if (config) config.allowNativeKeyFilter = allowNativeKf;
+        if (!remoteKeysModule || !remoteKeysModule.setNativeKeyFilterAllowed) return cb(getUpdateSummary());
+        remoteKeysModule.setNativeKeyFilterAllowed(allowNativeKf, function (res) {
+          if (allowNativeKf && !(res && res.applied)) {
+            if (config) config.allowNativeKeyFilter = false;
+            return writeSettingsFn({ allowNativeKeyFilter: false }, function () {
+              cb({ ok: false, error: 'could not enable native key filter' });
+            });
+          }
+          cb(getUpdateSummary());
+        });
       });
 
     // routes.js reads this same config object on every request, so the
@@ -2078,6 +2106,7 @@ function init(opts) {
   if (opts.usbPower) usbPowerModule = opts.usbPower;
   if (opts.inputType) inputTypeModule = opts.inputType;
   if (opts.homeBar) homeBarModule = opts.homeBar;
+  if (opts.remoteKeys) remoteKeysModule = opts.remoteKeys;
   if (opts.republishDiscovery) republishDiscoveryFn = opts.republishDiscovery;
   if (opts.deviceNameChanged) deviceNameChangedFn = opts.deviceNameChanged;
   if (opts.tvApp) tvAppFn = opts.tvApp;
