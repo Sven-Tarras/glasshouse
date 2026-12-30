@@ -116,6 +116,8 @@ var preloadModule = null;
 var appDnsModule = null;
 /** @type {typeof import('./appvpn')} */
 var appVpnModule = null;
+/** @type {typeof import('./network') | null} */
+var networkModule = null;
 /** @type {typeof import('./quickaccess')} */
 var quickAccessModule = null;
 /** @type {typeof import('./remotekeys')} */
@@ -1297,8 +1299,12 @@ function updateSummary() {
   s.appAutoUpdate = controlsModule && controlsModule.appAutoUpdate ? controlsModule.appAutoUpdate() : null;
   s.devtools = devtools.status();
   s.allowNetworkDebugger = !!(config && config.allowNetworkDebugger);
-  // null where the TV has no way to hide them (webOS 10 and later), and the switch is left out.
-  s.allowTileHiding = appsModule && appsModule.tileHidingPossible && !appsModule.tileHidingPossible() ? null
+  // null where the TV has no way to hide them (webOS 10) or needs no experimental switch (webOS 11), and the switch is left out.
+  var tileHidingNoSwitch = appsModule && (
+    (appsModule.tileHidingExperimental && !appsModule.tileHidingExperimental()) ||
+    (!appsModule.tileHidingExperimental && appsModule.tileHidingPossible && !appsModule.tileHidingPossible())
+  );
+  s.allowTileHiding = tileHidingNoSwitch ? null
     : !!(appsModule && appsModule.tileHidingAllowed && appsModule.tileHidingAllowed());
   s.allowExperimentalScreensavers = !!(screensaversModule && screensaversModule.allowedAnyway && screensaversModule.allowedAnyway());
   // null where the native key filter cannot run on this TV, and the switch is left out.
@@ -2387,6 +2393,7 @@ function init(opts) {
   if (opts.preload) preloadModule = opts.preload;
   if (opts.appDns) appDnsModule = opts.appDns;
   if (opts.appVpn) appVpnModule = opts.appVpn;
+  if (opts.networkManager) networkModule = opts.networkManager;
   if (opts.quickAccess) quickAccessModule = opts.quickAccess;
   if (opts.remoteKeys) remoteKeysModule = opts.remoteKeys;
   if (opts.remoteDetect) remoteDetectModule = opts.remoteDetect;
@@ -2467,6 +2474,7 @@ function init(opts) {
     addonsModule: addonsModule,
     appDnsModule: appDnsModule,
     appVpnModule: appVpnModule,
+    networkModule: networkModule,
     applyHaConfig: applyHaConfig,
     appsChangedFn: appsChangedFn,
     appsModule: appsModule,

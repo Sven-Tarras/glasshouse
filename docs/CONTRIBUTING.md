@@ -28,6 +28,10 @@ Glasshouse aims to make LG TVs better to use while staying fast and compatible w
 
 Even a feature that's off by default can add to package size, memory use, dashboard complexity, translation work and long-term maintenance. A well-implemented feature may still be declined to keep Glasshouse focused and maintainable.
 
+### Third-party device and manufacturer integrations
+
+Glasshouse does not accept further built-in integrations for external device manufacturers (such as additional soundbar, AVR, lighting or smart-home brands). Brand-specific protocols and cloud APIs add substantial code that cannot be tested across hardware by the maintainer. Use Home Assistant (which already maintains integrations for most devices) or an independent [add-on](development/WRITING-ADDONS.md) instead.
+
 ## Contributing add-ons to the catalog
 
 A specialist tool can often run as a separate webOS app. Glasshouse provides a local HTTP API, dashboard settings and backup support. See [Writing an add-on](development/WRITING-ADDONS.md) and the [example app](https://github.com/rorygallagher2024/glasshouse/tree/main/docs/development/example-addon). If the API is missing something, [propose a small extension](development/WRITING-ADDONS.md#asking-for-something-new) that other add-ons could use too.
@@ -73,7 +77,14 @@ and mark it ready for review once they are. Not every rule applies to every
 change: a docs-only change needs no TV testing or translation.
 
 * **Tried on a real TV,** with a [Testing section](#testing-details-in-the-pull-request)
-  in the description and a screenshot of anything that shows on a screen.
+  in the description.
+* **Screenshots for UI changes.** Any change to something visible on screen
+  needs screenshots in the pull request description so it can be reviewed
+  without building locally: dark theme, light theme and phone width for web
+  dashboard changes; a TV capture (`scripts/tv.sh <tv-ip> capture out.jpg`) or
+  emulator screenshot for the TV app, Glasshouse Home, overlays or TV screen.
+  Pull requests with UI changes and no screenshots will be asked for them
+  before review.
 * **All checks pass:** `scripts/check-all.sh`.
 * **Translated.** Every new or changed string has its translation in each
   language file in `server/assets/i18n/` that covers the page it is on: Arabic,
@@ -323,7 +334,7 @@ Add a short **Testing** section to the pull request description:
 * the TV's model and webOS version, for example "OLED42C24LA, webOS 9.2";
 * what you did and what you saw;
 * what you didn't test, such as other webOS versions or something that needs hardware you don't have;
-* where the change shows on a screen, a screenshot of it: the dashboard, the TV app, Glasshouse Home or the TV's own screen. `scripts/tv.sh <tv-ip> capture out.jpg` takes one from the TV.
+* where the change shows on a screen, screenshots of it: dark theme, light theme and phone width for web dashboard changes, or a TV capture (`scripts/tv.sh <tv-ip> capture out.jpg`) or emulator screenshot for the TV app, Glasshouse Home, overlays or TV screen.
 
 For example:
 

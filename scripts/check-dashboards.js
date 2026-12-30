@@ -705,6 +705,49 @@ async function visitServerTab(browser, base, problems) {
     if (names[0] === 'ssh-ed25519' || !/1/.test(names[0]) || names[1] !== 'laptop') fail('key names: ' + names.join());
     const groups = await page.locator('#srv-adv .pv-g').evaluateAll(gs => gs.map(g => g.getAttribute('data-t')));
     if (groups.join() !== 'server.network,rp.touchpad,server.developer,server.experimental') fail('groups: ' + groups.join());
+    const debuggerCheck = await page.evaluate(async () => {
+      const send = sendCommand, check = checkDebugger, sent = [];
+      const button = q('srv-devtools'), rules = q('debug-rules');
+      const draw = (devtools, allowNetworkDebugger = false, debuggerListeners = {}) =>
+        renderDebugger({ devtools, allowNetworkDebugger, debuggerListeners, writable: true });
+      try {
+        checkDebugger = async () => {};
+        draw(null);
+        if (!button.disabled || !rules.hidden) return 'pending check looks complete';
+        draw('closed4');
+        const v4 = q('debug-v4').textContent, v6 = q('debug-v6').textContent;
+        if (!v4 || !v6 || v4 === v6 || rules.hidden || button.dataset.on || q('debug-retry').hidden) return 'partial coverage';
+        draw('closed4', false, { v6: 'none', missing: 'IPv6' });
+        const result = q('debug-result'), explain = q('debug-explain');
+        if (!result.classList.contains('good') || !explain.textContent.includes('IPv6') ||
+            !q('debug-retry').hidden || q('debug-v6').textContent === v6) return 'IPv6 not listening';
+        draw('closed4', false, { v6: 'network' });
+        if (!result.classList.contains('warn') || !q('debug-v6').classList.contains('bad') ||
+            q('debug-retry').hidden || explain.hidden) return 'listener without a block';
+        draw('closed4', false, { v6: 'unknown' });
+        if (result.classList.contains('good') || q('debug-v6').textContent !== v6) return 'unreadable table';
+        draw('closed6');
+        if (q('debug-v4').textContent !== v6 || q('debug-v6').textContent !== v4) return 'wrong protocol';
+        sendCommand = async (action, value) => {
+          sent.push([action, value]);
+          return { ok: true, writable: true, devtools: 'closed6', allowNetworkDebugger: false };
+        };
+        rules.open = true;
+        q('debug-retry').click();
+        await Promise.resolve();
+        if (sent.length !== 1 || sent[0][0] !== 'setNetworkDebuggerAllowed' || sent[0][1] !== 'retry') return 'retry changed access';
+        draw('closed4', true);
+        if (!button.dataset.on || !q('debug-retry').hidden) return 'rule overrides saved preference';
+        draw('closed');
+        if (!q('debug-result').classList.contains('good') || !q('debug-retry').hidden) return 'both rules confirmed';
+      } finally {
+        sendCommand = send;
+        checkDebugger = check;
+        rules.open = false;
+        draw('off');
+      }
+    });
+    if (debuggerCheck) fail('web app debugger: ' + debuggerCheck);
     const full = page.locator('#exp-fullscreen');
     if (!await full.isHidden()) fail('fullscreen offered without a verified build');
     const summary = { ok: true, state: 'current', writable: true, fastFullscreen: false };
@@ -1188,47 +1231,49 @@ async function visitVolumeLevels(browser, base, problems) {
   try {
     await page.goto(base + '/assets/inputbar-app/index.html');
     const state = () => page.evaluate(() => ({ number: document.querySelector('#onum').textContent, up: /\bosdon\b/.test(document.body.className),
+      dot: getComputedStyle(document.querySelector('#dot')).display,
       closed: window.closed_, streams: window.streams.length, shut: !!window.streams[window.streams.length - 1]?.shut, focus: window.set.needFocus, type: String(window.set._WEBOS_WINDOW_TYPE).slice(19) }));
     const params = (level, seq) => ({ glasshouse: 'osd', what: 'volume', style: 'vertical', level, seq });
     const launch = p => page.evaluate(p => { document.dispatchEvent(new CustomEvent('webOSRelaunch', { detail: p })); }, p);
     const send = p => page.evaluate(p => window.streams[window.streams.length - 1].onmessage({ data: JSON.stringify(p) }), p);
     const expect = async (what, wanted) => { const seen = await state(); for (const k in wanted) if (seen[k] !== wanted[k]) fail(what + ', ' + k + ' is ' + seen[k] + ', not ' + wanted[k]); };
+    await expect('preloaded', { dot: 'none' });
     await launch({ glasshouse: 'osd', what: 'volume', ready: true, seq: 7 });
-    await expect('opened ahead', { up: false, closed: 0, streams: 1, focus: 'false', type: 'FLOATING' });
+    await expect('opened ahead', { up: false, dot: 'block', closed: 0, streams: 1, focus: 'false', type: 'FLOATING' });
     await send(params(19, 7));
-    await expect('the last level again', { up: false });
+    await expect('the last level again', { up: false, dot: 'block' });
     await page.evaluate(() => window.streams.pop().on.close());
-    await expect('closed unseen', { closed: 1 });
+    await expect('closed unseen', { closed: 1, dot: 'none' });
     await page.evaluate(() => { window.closed_ = 0; });
     await launch(params(20, 1));
-    await expect('launched', { number: '20', up: true, streams: 1, focus: 'false' });
+    await expect('launched', { number: '20', up: true, dot: 'block', streams: 1, focus: 'false' });
     await send(params(22, 3));
     await launch(params(21, 2));
     await expect('an earlier level arriving late', { number: '22', up: true, streams: 1 });
     await page.clock.runFor(3000);
-    await expect('between presses', { up: false, closed: 0, shut: false });
+    await expect('between presses', { up: false, dot: 'block', closed: 0, shut: false });
     await send(params(23, 4));
     await expect('the next press', { number: '23', up: true, closed: 0 });
     await page.clock.runFor(3000);
     await page.evaluate(() => window.streams[0].on.close());
-    await expect('told to close', { closed: 1, shut: true });
+    await expect('told to close', { closed: 1, shut: true, dot: 'none' });
     await launch(params(24, 5));
     await launch({ glasshouse: 'voice' });
-    await expect('opened for something else', { up: false, streams: 2, shut: true, focus: 'true', type: 'FLOATING' });
+    await expect('opened for something else', { up: false, dot: 'none', streams: 2, shut: true, focus: 'true', type: 'FLOATING' });
     await page.evaluate(() => { document.dispatchEvent(new CustomEvent('webOSRelaunch', { detail: { glasshouse: 'osd', what: 'volume', style: 'vertical', level: 25, seq: 6 } })); });
     await page.clock.runFor(1000);
     const sent = page.waitForRequest(r => /volumeoverlay\/key$/.test(r.url()));
     await page.keyboard.press('ArrowRight');
     const key = (await sent).postDataJSON();
     if (key.keyCode !== 39 || key.unexpected !== true) fail('a key taken was sent as ' + JSON.stringify(key));
-    await expect('a key taken', { up: false, shut: true });
+    await expect('a key taken', { up: false, dot: 'none', shut: true });
     await page.clock.runFor(1000);
     const ready = { glasshouse: 'osd', what: 'volume', ready: true, seq: 6 };
     await launch(ready);
-    await expect('opened ahead again', { shut: false, focus: 'false' });
+    await expect('opened ahead again', { shut: false, dot: 'block', focus: 'false' });
     // Both in one go: the input bar is still waiting for its row when the volume's window is asked for.
     await page.evaluate(ready => { for (const detail of [{}, ready]) document.dispatchEvent(new CustomEvent('webOSRelaunch', { detail })); }, ready);
-    await expect('the input bar opened over it', { shut: true, focus: 'true', type: 'FLOATING' });
+    await expect('the input bar opened over it', { shut: true, dot: 'none', focus: 'true', type: 'FLOATING' });
   } catch (e) { fail(e.message.split('\n')[0]); } finally { await page.close(); }
 }
 
@@ -7773,42 +7818,40 @@ async function visitHomeInternetTv(browser, base, problems) {
     const bandBefore = await bandUp();
     await page.mouse.click(640, 300);
     await page.waitForSelector(bandBefore ? '#player:not(.band)' : '#player.band', { timeout: 3000 }).catch(() => fail('a click no longer shows or hides the banner'));
-    // Put away with Back or OK, the banner stays away however far the pointer moves.
+    // Moving the pointer never shows the banner: not once a key has put it away, nor once it has gone by itself, nor under
+    // or after one of Glasshouse's bars, which leaves the page hearing of the pointer.
+    const away = async when => {
+      for (const [x, y] of [[900, 500], [640, 300], [1020, 320]]) await page.mouse.move(x, y);
+      await page.waitForTimeout(100);
+      if (await bandUp()) fail('moving the pointer showed the banner ' + when);
+    };
     for (const [code, name] of [[461, 'Back'], [13, 'OK']]) {
       if (!await bandUp()) await key(13);
       await page.waitForSelector('#player.band');
       await key(code);
       await page.waitForSelector('#player:not(.band)');
-      await page.mouse.move(900, 500);
-      await page.mouse.move(640, 300);
-      await page.waitForTimeout(100);
-      if (await bandUp()) fail('the pointer brought back the banner closed with ' + name);
+      await away('closed with ' + name);
     }
-    // Gone by itself, it is shown by the pointer moved, but not by the little that pressing OK moves it.
-    const bandGone = async () => {
-      if (!await bandUp()) await key(13);
-      await page.waitForSelector('#player:not(.band)', { timeout: 8000 });
-    };
-    await bandGone();
-    await page.mouse.move(644, 303);
-    await page.waitForTimeout(100);
-    if (await bandUp()) fail('a shake of the pointer showed the banner');
-    await page.mouse.move(760, 300);
-    await page.waitForSelector('#player.band', { timeout: 3000 }).catch(() => fail('moving the pointer did not show the banner'));
-    await bandGone();
-    // With Glasshouse Bar over the player the page still hears of the pointer, which is the bar's until it closes.
+    await key(13);
+    await page.waitForSelector('#player.band');
+    await page.waitForSelector('#player:not(.band)', { timeout: 8000 });
+    await away('gone by itself');
     const under = on => page.evaluate(on => {
       if (on) document.hasFocus = () => false; else delete document.hasFocus;
       window.dispatchEvent(new Event(on ? 'blur' : 'focus'));
     }, on);
     await under(true);
-    await page.mouse.move(900, 300);
-    await page.waitForTimeout(100);
-    if (await bandUp()) fail('the pointer over Glasshouse Bar showed the banner under it');
+    await away('under Glasshouse Bar');
     await under(false);
-    await page.mouse.move(1020, 300);
-    await page.waitForSelector('#player.band', { timeout: 3000 }).catch(() => fail('the pointer did not show the banner once Glasshouse Bar had closed'));
-    if (await bandUp()) await key(13);
+    await away('after Glasshouse Bar had closed');
+    // A click shows it, also where its own bar would be, and the pointer moving over it then keeps it up.
+    const seek = await page.evaluate(() => { const r = document.getElementById('bdBar').parentNode.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await page.mouse.click(seek[0] || 640, seek[1] || 900);
+    await page.waitForSelector('#player.band', { timeout: 3000 }).catch(() => fail('a click where the banner would be did not show it'));
+    for (let n = 0; n < 13; n++) { await page.mouse.move(640 + n % 2 * 40, 300); await page.waitForTimeout(500); }
+    if (!await bandUp()) fail('the banner went while the pointer was moving');
+    await key(13);
+    await page.waitForSelector('#player:not(.band)');
     // The Guide button is the page's to act on under webOS 2 alone.
     await key(458);
     if (/guiding/.test(await page.locator('#stage').getAttribute('class'))) fail('Guide reached the page and opened the guide where the key filter does');
@@ -8054,6 +8097,14 @@ async function visitHomeInternetTv(browser, base, problems) {
     await guideKey();
     await checkFullScreen();
     if (await page.locator('#guide').isVisible()) fail('Guide did not return to the player');
+    // Back brings the guide up over the channel: browsed since, Back returns to the channel, and straight after it Back leaves both.
+    const shows = async () => (await page.locator('#stage').getAttribute('class')).split(' ').filter(c => /^(playing|guiding)$/.test(c)).sort().join(' and ');
+    await leavePlayer();
+    if (await shows() !== 'guiding and playing') fail('Back did not bring the guide up over the channel');
+    await keys([38, 461]);
+    if (await shows() !== 'playing') fail('Back in a browsed guide did not return to the channel');
+    await keys([461, 461]);
+    if (await shows()) fail('Back twice in a row did not leave the channel');
 
     // The standalone app also draws the guide over radio with the TV overlay off.
     // A hidden Home clock must not hide an independent guide clock.
@@ -8565,6 +8616,85 @@ async function visitGuideOpeningTab(browser, base, problems) {
     await expect('Mine,All,On Home | On Home |  | 312', 'the On Home tab');
     await early('ArrowUp');
     await expect('Mine,All,On Home | All | Harbour 1 | 1234', 'after Up');
+  } catch (e) { fail(e.message.split('\n')[0]); }
+  await page.close();
+}
+
+/*
+ * The guide left again: Back and the Guide button go to the input it was
+ * opened over, and from a guide opened over Home to the tile chosen before.
+ */
+async function visitGuideLeft(browser, base, problems) {
+  const fail = m => problems.push('leaving the guide: ' + m);
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  page.on('pageerror', e => fail(e.message));
+  await page.addInitScript(() => { HTMLMediaElement.prototype.load = HTMLMediaElement.prototype.pause = function () {}; });
+  let answer = () => {};
+  const own = [1, 2, 3].map(n => ({ id: 'p1:x' + n, pl: 'p1', key: 'x' + n, sid: 's0000000a', number: String(n), name: 'Harbour ' + n, group: 'News', fav: true }));
+  const layout = { rows: ['app', 'dev', 'iptv'], order: { app: [], dev: [], ch: [], iptv: [] }, sort: {}, hidden: { app: [], dev: [], ch: [], iptv: [] },
+    channels: [], hintSeen: true, searchHintSeen: true, livePreview: false };
+  const opens = [];
+  page.on('request', r => { if (/\/api\/home\/open$/.test(r.url())) opens.push(r.postDataJSON()); });
+  await page.route('**/api/iptv/**', r => r.fulfill({ json: /\/lineup/.test(r.request().url())
+    ? { ok: true, revision: 1, channels: own, favourites: own.map(c => c.id), lists: [], max: 4000, maxFavourites: 60,
+      sections: [{ id: 's0000000a', kind: 'picks', pl: 'p1', name: '', start: 1, end: 3, count: 3, state: 'ready' }] }
+    : /\/schedule/.test(r.request().url()) ? [] : { ok: true, guide: {}, reminders: [], recordings: [], series: [], events: [] } }));
+  await page.route('**/api/home/**', r => r.fulfill({ json: !/\/catalogue/.test(r.request().url()) ? { ok: true, build: 'tv', layoutVersion: 1, kind: null }
+    : { ok: true, rev: 'a' + layout.livePreview, layoutVersion: 1, layout, apps: [{ id: 'app0', title: 'App 0' }], channels: [], iptv: own,
+      devices: [1, 2].map(n => ({ id: 'hdmi' + n, name: 'Console ' + n, input: 'hdmi' + n, port: n })),
+      iptvStatus: { count: 3, lineup: 3, lineupRevision: 1 }, sources: { apps: true, devices: true, channels: 1, iptv: true },
+      order: { app: ['app0'], dev: ['hdmi1', 'hdmi2'], ch: [], iptv: own.map(c => c.id) } } }));
+  const focused = () => page.evaluate(() => (document.querySelector('.tile.focus .nm') || {}).textContent || '');
+  const press = keyCode => page.evaluate(keyCode => {
+    for (const type of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(type, { keyCode, bubbles: true }));
+  }, keyCode);
+  let presses = 0;
+  const guideButton = from => page.evaluate(params => {
+    window.PalmSystem = Object.assign(window.PalmSystem || {}, { launchParams: JSON.stringify(params) });
+    document.dispatchEvent(new Event('webOSRelaunch'));
+  }, { glasshouse: 'guide', press: String(++presses), from });
+  // Opened, and on another channel than the one it opened on.
+  const browsed = async from => {
+    await guideButton(from);
+    await page.waitForSelector('#stage.guiding #gBody .gr.focus[data-g="0"]', { timeout: 4000 });
+    await press(40);
+    await page.waitForSelector('#gBody .gr.focus[data-g="1"]', { timeout: 4000 });
+  };
+  const left = () => page.waitForSelector('#stage:not(.guiding)', { timeout: 4000 });
+  try {
+    await page.goto(base + '/assets/home.html');
+    await page.waitForSelector('.row[data-key="iptv"] .tile');
+    await press(40);
+    await press(39);
+    if (await focused() !== 'Console 2') fail('Down and Right chose "' + await focused() + '"');
+    for (const [name, leave] of [['Back', () => press(461)], ['the Guide button', () => guideButton()]]) {
+      await browsed();
+      await leave();
+      await left();
+      if (!await waitUntil(page, async () => await focused() === 'Console 2')) fail(name + ' went to "' + await focused() + '", not the tile chosen before');
+      if (opens.length) fail(name + ' opened ' + JSON.stringify(opens) + ' from a guide opened over Home');
+      await browsed('com.webos.app.hdmi1');
+      await leave();
+      await left();
+      if (!await waitUntil(page, () => opens.length) || JSON.stringify(opens) !== '[{"kind":"back","id":"com.webos.app.hdmi1"}]') fail(name + ' over an input asked for ' + JSON.stringify(opens));
+      if (await focused() !== 'Console 2') fail(name + ' over an input moved Home to "' + await focused() + '"');
+      opens.length = 0;
+    }
+    // Live preview leaves the input alone while its app is still opening, and has it again should that fail.
+    layout.livePreview = true;
+    await page.route('**/api/home/open', r => { answer = () => r.fulfill({ json: { ok: false } }); });
+    await page.reload();
+    await page.waitForSelector('.row[data-key="iptv"] .tile');
+    const previewed = () => page.evaluate(() => { const s = document.querySelector('#pvVideo source'); return s ? s.getAttribute('src') : ''; });
+    await press(40);
+    if (!await waitUntil(page, async () => await previewed() === 'ext://hdmi:1')) fail('Live preview showed "' + await previewed() + '", not the input');
+    await browsed('com.webos.app.hdmi1');
+    await press(461);
+    await left();
+    await page.waitForTimeout(700);
+    if (await previewed()) fail('Live preview opened "' + await previewed() + '" while the input itself was opening');
+    await answer();
+    if (!await waitUntil(page, async () => await previewed() === 'ext://hdmi:1')) fail('Live preview did not come back after the input could not be opened');
   } catch (e) { fail(e.message.split('\n')[0]); }
   await page.close();
 }
@@ -9128,6 +9258,110 @@ async function visitRadioCountry(browser, base, problems) {
   } catch (e) {
     fail(e.message.split('\n')[0]);
   } finally { await page.close(); }
+}
+
+/*
+ * The guide's search in the Glasshouse IPTV app: shown, still there after a
+ * heartbeat and a new catalogue, and left for the guide as it was, still
+ * knowing the input it was opened over, or for the channel found.
+ */
+async function visitIptvAppSearch(browser, base, problems) {
+  const fail = m => problems.push('search in the IPTV app: ' + m);
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  page.on('pageerror', e => fail(e.message));
+  page.setDefaultTimeout(4000);
+  await page.addInitScript(() => {
+    window.closes = 0;
+    window.close = () => { window.closes++; };
+    HTMLMediaElement.prototype.load = HTMLMediaElement.prototype.pause = function () {};
+  });
+  const own = [1, 2, 3].map(n => ({ id: 'p1:x' + n, pl: 'p1', key: 'x' + n, sid: 's0000000a', number: String(n), name: 'Harbour ' + n, group: 'News', fav: true }));
+  // One of the TV's own channels, which opens in LG's Live TV once the PIN is given.
+  own.push({ id: 'p0000000000:t1', pl: 'p0000000000', key: 't1', sid: 's0000000a', number: '4', name: 'Hill 1', group: 'satellite', tuner: 'satellite', locked: true });
+  const layout = { rows: ['app', 'iptv'], order: { app: [], dev: [], ch: [], iptv: [] }, sort: {}, hidden: { app: [], dev: [], ch: [], iptv: [] },
+    channels: [], hintSeen: true, searchHintSeen: true, livePreview: false };
+  let version = 1, read = 0, found = 'p1:x3';
+  const opens = [];
+  page.on('request', q => { if (/\/api\/home\/open$/.test(q.url()) && q.postDataJSON().kind === 'back') opens.push(q.postDataJSON().id); });
+  await page.route('**/api/iptv/**', r => r.fulfill({ json: /\/lineup/.test(r.request().url())
+    ? { ok: true, revision: 1, channels: own, favourites: own.map(c => c.id), lists: [{ id: 'mine', name: 'Mine', ids: own.map(c => c.id) }], max: 4000, maxFavourites: 60,
+      sections: [{ id: 's0000000a', kind: 'picks', pl: 'p1', name: '', start: 1, end: 4, count: 4, state: 'ready' }] }
+    : /\/schedule/.test(r.request().url()) ? [] : { ok: true, guide: {}, reminders: [], recordings: [], series: [], events: [], programmes: [], channels: [found] } }));
+  await page.route('**/api/home/**', r => {
+    if (!/\/catalogue/.test(r.request().url())) return r.fulfill({ json: { ok: true, build: 'tv', layoutVersion: version, kind: null, front: true } });
+    read = version;
+    return r.fulfill({ json: { ok: true, rev: 'a' + version, layoutVersion: version, layout, apps: [{ id: 'app0', title: 'App 0' }], channels: [], devices: [], iptv: own,
+      iptvStatus: { count: 3, lineup: 3, lineupRevision: 1 }, sources: { apps: true, devices: true, channels: 1, iptv: true },
+      order: { app: ['app0'], dev: [], ch: [], iptv: own.map(c => c.id) } } });
+  });
+  const press = keyCode => page.evaluate(keyCode => {
+    for (const type of ['keydown', 'keyup']) (document.activeElement || document).dispatchEvent(new KeyboardEvent(type, { keyCode, bubbles: true }));
+  }, keyCode);
+  const shown = () => page.evaluate(() => /\bfinding\b/.test(document.getElementById('stage').className) && getComputedStyle(document.getElementById('query')).visibility === 'visible' && !window.closes);
+  const search = async () => {
+    await press(406);
+    if (!await waitUntil(page, shown)) throw new Error('Blue did not show it, or closed the app');
+  };
+  try {
+    await page.goto(base + '/assets/home.html?mode=iptv');
+    await page.waitForSelector('#stage.guiding #gBody .gr.focus[data-g="0"]');
+    // Another tab than the first, and its second channel.
+    for (const k of [38, 39, 40, 40]) await press(k);
+    await page.waitForSelector('#gBody .gr.focus[data-g="1"]');
+    const tab = () => page.evaluate(() => (document.querySelector('#gTabs [data-gt].on') || {}).textContent);
+    const from = await tab();
+    if (from === 'All') fail('the guide has no second tab');
+    version = 2;
+    await search();
+    if (!await waitUntil(page, () => read === 2, 8000)) fail('no heartbeat came');
+    await page.waitForTimeout(200);
+    if (!await shown()) fail('it was gone after a heartbeat and a new catalogue');
+    const guideAgain = async what => {
+      await page.waitForSelector('#stage.guiding #gBody .gr.focus[data-g="1"]', { timeout: 3000 }).catch(() => fail(what + ' did not go back to the guide, on its channel'));
+      if (await tab() !== from) fail(what + ' went to the tab "' + await tab() + '", not "' + from + '"');
+    };
+    const keyboardGone = () => page.evaluate(() => document.dispatchEvent(new CustomEvent('keyboardStateChange', { detail: { visibility: false } })));
+    await press(461);
+    await guideAgain('Back');
+    await search();
+    await keyboardGone();
+    await guideAgain('closing the keyboard with nothing found');
+    // What was found stays as the TV's keyboard closes with its own Back.
+    const find = async () => {
+      await search();
+      await page.fill('#query', 'harbour or hill');
+      await page.waitForSelector('#hits .hit').catch(() => fail('no hit for what was typed'));
+      await keyboardGone();
+      if (!await shown() || !await page.locator('#hits .hit').count()) fail('closing the keyboard took what was found away');
+    };
+    const plays = what => page.waitForSelector('#stage.playing', { timeout: 3000 }).catch(() => fail(what + ' did not play the channel found'));
+    await find();
+    await press(13);
+    await plays('OK');
+    await page.evaluate(() => { document.getElementById('player').className = ''; });
+    await press(461);
+    await page.waitForSelector('#stage.guiding #gBody .gr.focus[data-g="2"]', { timeout: 3000 }).catch(() => fail('Back from the channel found did not show the guide on it'));
+    await find();
+    await page.click('#hits .hit .ttl');
+    await plays('a click');
+    if (await page.evaluate(() => window.closes)) fail('the app was closed');
+    // Opened again over an input, and searched: the PIN pad over the guide, and Back still goes to the input.
+    found = 'p0000000000:t1';
+    await page.goto(base + '/assets/home.html?mode=iptv');
+    await page.waitForSelector('#stage.guiding #gBody .gr.focus');
+    await page.evaluate(() => {
+      window.PalmSystem = { launchParams: '{"glasshouse":"guide","press":"1","from":"com.webos.app.hdmi1"}' };
+      document.dispatchEvent(new Event('webOSRelaunch'));
+    });
+    await find();
+    await press(13);
+    await page.waitForSelector('#stage.guiding #pinpad.on', { timeout: 3000 }).catch(() => fail('a locked channel of the TV\'s did not ask for the PIN over the guide'));
+    await press(461);
+    if (await page.evaluate(() => window.closes)) fail('the app was closed with a locked channel chosen');
+    await press(461);
+    if (!await waitUntil(page, () => opens.length) || opens.join() !== 'com.webos.app.hdmi1') fail('after a search Back asked for "' + opens.join() + '", not the input');
+  } catch (e) { fail(e.message.split('\n')[0]); }
+  await page.close();
 }
 
 // The Glasshouse IPTV app's settings are offered only with it on the TV, and are saved.
@@ -10418,7 +10652,14 @@ async function checkConnectionLanguage(browser, base, problems, lang) {
     assert(!await page.locator('#local-check-box').evaluate(el => el.open), 'Internet connection should start collapsed');
     await page.locator('#local-check-summary').filter({ hasText: /\S/ }).waitFor();
     await page.locator('#local-check-box > summary').click();
+    await page.locator('#local-check-service').filter({ hasText: '0.0.0.0' }).waitFor();
     await page.waitForSelector('#local-check-lg.on');
+    Object.assign(state, { network: { state: 'online', http: null, internet: true, checking: false } });
+    await page.evaluate(() => loadLocalCheck());
+    assert.strictEqual(await page.locator('#local-check-info .pv-row').count(), 1, 'hide empty HTTP check and LG response rows when http is null');
+    Object.assign(state, { network: { state: 'ready', http: false, checking: false } });
+    await page.evaluate(() => loadLocalCheck());
+    assert.strictEqual(await page.locator('#local-check-info .pv-row').count(), 2, 'show HTTP check row when firmware reports http status');
     await page.locator('#local-check-custom').click();
     await page.waitForSelector('#local-check-custom.on');
     assert.deepStrictEqual(writes.shift(), { customUrl: site });
@@ -11268,7 +11509,7 @@ function groups(web, tv) {
     { job: 'home', tabs: [], visits: [visitHomeArrangement, visitHomeVisibility, visitHomeColours, visitHomeInputsEditor, visitHomeEditor,
       visitHomeRecentsHidden, visitHomeSwitcherSettings, visitHomeSaverWake, visitHomePulseRests, visitHomeFillIcons, visitHomeNewsRests, visitHomeUploads, visitHomeShuffle, visitHomeLauncher, visitHomeReadiness, visitAudioOverride, visitAudioPollStill, visitHomeRecents, visitHomeRecentsChannel, visitHomeRecentsOff, visitHomeBackToLast, visitHomeBackLeaves, visitHomeGuide,
       visitHomeFadeAndInputs, visitHomeReturnOnce, visitHomeLoadedAhead, visitDragOrder] },
-    { job: 'home', tabs: [], visits: [visitPlayerWheel, visitHomeRadioRow, visitHomeInternetTv, visitIptvChannels, visitSameChannel, visitChannelGuide, visitIptvFirstRun, visitRadioCountry, visitIptvOpenLast, visitGuideOpeningTab, visitTvChannels, visitHomeChannelLogos, visitChannelLogoColours, visitTvGuideTile, visitRadioScreenSetting] },
+    { job: 'home', tabs: [], visits: [visitPlayerWheel, visitHomeRadioRow, visitHomeInternetTv, visitIptvChannels, visitSameChannel, visitChannelGuide, visitIptvFirstRun, visitRadioCountry, visitIptvAppSearch, visitIptvOpenLast, visitGuideOpeningTab, visitGuideLeft, visitTvChannels, visitHomeChannelLogos, visitChannelLogoColours, visitTvGuideTile, visitRadioScreenSetting] },
     /*
      * Scrolling and motion read the row's place frame by frame, and missed
      * frames with the other groups sharing CI's four cores: 3 of 15 runs

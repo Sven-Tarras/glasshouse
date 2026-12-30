@@ -1515,6 +1515,13 @@ function doControl(action, value, cb, verifyRouting) {
       }
       return screensavers.setSaverColor(value.saver, value.color, cb);
 
+    case 'screensaverVideoFallback':
+      if (!screensavers) return cb({ ok: false, error: 'screensavers module not available' });
+      return screensavers.setVideoFallback(value, function (r) {
+        telemetry.clearCache();
+        cb(r);
+      });
+
     case 'screensaverSettings':
       if (!screensavers) return cb({ ok: false, error: 'screensavers module not available' });
       if (!value || typeof value !== 'object' || !value.saver || !value.values) {
@@ -1997,6 +2004,13 @@ function doControl(action, value, cb, verifyRouting) {
       return cb(getUpdateSummary());
 
     case 'setNetworkDebuggerAllowed':
+      // Retry only the block. Another dashboard may have changed the preference.
+      if (value === 'retry') {
+        if (!devtoolsModule || !config || config.allowNetworkDebugger || devtoolsModule.status() === null) {
+          return cb(getUpdateSummary());
+        }
+        return devtoolsModule.blockFromNetwork(function () { cb(getUpdateSummary()); });
+      }
       var allowDbg = (value === true || value === 'on' || value === 'true');
       if (!writeSettingsFn) return cb({ ok: false, error: 'no writeSettings handler configured' });
       return writeSettingsFn({ allowNetworkDebugger: allowDbg }, function (err) {
