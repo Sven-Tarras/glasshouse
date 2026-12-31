@@ -474,7 +474,7 @@ function handleHomeRoute(req, res, u, pathname) {
       }
       if (pathname === '/api/home/layout') return homeModule.setLayout(body, reply);
       if (pathname === '/api/home/hidden') return homeModule.setHidden(body, reply);
-      if (pathname === '/api/home/start-layout') return homeModule.setHideLgHomeAtStart(body, reply);
+      if (pathname === '/api/home/hide-lg-home') return homeModule.setHideLgHome(body, reply);
       if (pathname === '/api/home/keep-lg-auto-launch') return homeModule.setKeepLgAutoLaunch(body, reply);
       if (pathname === '/api/home/start-on-home') return homeModule.setStartOnHome(body, reply);
       if (pathname === '/api/home/close-to-last-input') return homeModule.setCloseToLastInput(body, reply);
@@ -814,7 +814,7 @@ function handleIptvRoute(req, res, u, pathname) {
         if (!homeModule || !homeModule.openInternetTv) {
           return reply({ ok: false, error: msg('srv.home.notInUse', 'Glasshouse Home is not in use') });
         }
-        return homeModule.openInternetTv(reply, { standalone: launcherOn });
+        return homeModule.openInternetTv(reply, { standalone: launcherOn, dashboard: !fromTV(req) });
       }
       if (pathname === '/api/iptv/play') {
         var playPl = String((body && body.pl) || '');

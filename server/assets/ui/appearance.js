@@ -1,4 +1,4 @@
-// The Appearance tab: the colour and transparency shared by the bars and Glasshouse Settings, and the Magic Remote pointer.
+// The Appearance tab: the colour, transparency and animations shared by the bars and Glasshouse Settings, and the Magic Remote pointer.
 
 // The status it was last drawn from, and whether a choice is on its way to the TV.
 let appearanceStatus = null;
@@ -41,6 +41,16 @@ function renderAppearance() {
   updateToggle(btn, { cls: transparent ? 'good' : 'idle', label: transparent ? t('common.on', 'On') : t('common.off', 'Off'), on: transparent });
   btn.disabled = locked || black;
   q('appearance-black-note').hidden = !black;
+  // Not offered on a TV where they are not smooth (compat.animates).
+  q('appearance-animate-row').hidden = typeof st.layout.animateOverlays !== 'boolean';
+  const animate = st.layout.animateOverlays === true, animateBtn = q('appearance-animate');
+  updateToggle(animateBtn, { cls: animate ? 'good' : 'idle', label: animate ? t('common.on', 'On') : t('common.off', 'Off'), on: animate });
+  animateBtn.disabled = locked;
+  // Nor this where LG's notices cannot be changed (compat.stylesNotices).
+  q('appearance-notices-row').hidden = typeof st.layout.styleNotices !== 'boolean';
+  const notices = st.layout.styleNotices === true, noticesBtn = q('appearance-notices');
+  updateToggle(noticesBtn, { cls: notices ? 'good' : 'idle', label: notices ? t('common.on', 'On') : t('common.off', 'Off'), on: notices });
+  noticesBtn.disabled = locked;
   const pointer = st.layout.showPointer !== false, pointerBtn = q('appearance-pointer');
   updateToggle(pointerBtn, { cls: pointer ? 'good' : 'idle', label: pointer ? t('common.on', 'On') : t('common.off', 'Off'), on: pointer });
   pointerBtn.disabled = locked;
@@ -65,6 +75,14 @@ async function saveAppearance(patch) {
 
 function toggleAppearanceTransparent() {
   if (appearanceStatus) saveAppearance({ inputBarTransparent: appearanceStatus.layout.inputBarTransparent !== true });
+}
+
+function toggleAppearanceAnimate() {
+  if (appearanceStatus) saveAppearance({ animateOverlays: appearanceStatus.layout.animateOverlays !== true });
+}
+
+function toggleAppearanceNotices() {
+  if (appearanceStatus) saveAppearance({ styleNotices: appearanceStatus.layout.styleNotices !== true });
 }
 
 function toggleAppearancePointer() {
