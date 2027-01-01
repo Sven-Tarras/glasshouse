@@ -2,8 +2,6 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<!-- The series have a page of their own, opened by the same address. -->
-<script>if (/[?&]kind=series(&|$)/.test(location.search)) location.replace('/assets/series.html' + location.search);</script>
 <!-- As on Home: some providers refuse a stream asked for with localhost as its Referer. -->
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
@@ -49,6 +47,7 @@ body{font-family:'Manrope',sans-serif;color:#ece7df;-webkit-font-smoothing:antia
 .years .h{line-height:94px}
 .years .strip{top:0}
 .years .area{position:absolute;top:5px;width:290px;height:94px;border-radius:14px;background:#141312;overflow:hidden}
+.few .area{width:277px}
 .peek{position:absolute;right:0;top:0;width:90px;height:94px;overflow:hidden;background:#1b1a18}
 .peek~.peek{right:90px}
 .peek img{width:90px;height:135px;object-fit:cover}
@@ -76,6 +75,11 @@ body{font-family:'Manrope',sans-serif;color:#ece7df;-webkit-font-smoothing:antia
 #wallWrap{position:absolute;left:0;top:262px;width:1920px;height:748px;overflow:hidden}
 #wallTiles{position:absolute;left:90px;top:6px;-webkit-transition:-webkit-transform .18s ease-out;transition:transform .18s ease-out}
 #wallTiles .film{width:156px;height:234px}
+#letters{position:absolute;left:1850px;top:266px;width:46px}
+.letter{height:27px;border-radius:7px;font-size:19px;line-height:27px;text-align:center;color:#a8a195}
+.letter.none{color:#3d3a35}
+.letter.at{background:#2b2925;color:#ece7df;font-weight:600}
+#letters.on .letter.at{background:#ece7df;color:#141210}
 .searching #wTitle,.searching #wFacts,.searching #wPlot{width:1120px}
 #menu{position:absolute;left:0;top:0;width:640px;height:1080px;background:#121110;padding:64px 0 0 60px;display:none}
 #menu.show{display:block}
@@ -158,6 +162,7 @@ body{font-family:'Manrope',sans-serif;color:#ece7df;-webkit-font-smoothing:antia
       <div id="wTitle"></div><div id="wFacts"></div><div id="wPlot"></div>
       <div id="wLine"><div id="wName"></div><div id="wCount"></div><div id="wNext"></div></div>
       <div id="wallWrap"><div id="wallTiles"></div></div>
+      <div id="letters"></div>
     </div>
     <input id="query" type="text" autocomplete="off" style="display:none">
     <div id="hints" class="hints"><span id="hSort"><i style="background:#cf4a45"></i><span style="margin:0" data-t="home.films.sort">Sort</span></span><span><i style="background:#3f9d57"></i><span id="hCats" style="margin:0" data-t="home.films.areas">Categories</span></span><span><i style="background:#d9b13b"></i><span style="margin:0" data-t="home.films.favouriteKey">Favourite</span></span><span><i style="background:#3f78d8"></i><span id="hSearch" style="margin:0" data-t="home.films.search">Search</span></span></div>

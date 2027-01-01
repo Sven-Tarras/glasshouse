@@ -78,6 +78,7 @@ function vodOverview(kind, tiles) {
         var hidden = vod.isHidden(c, vodChoices(kind, p.id));
         if (tiles && hidden) return;
         var cat = /** @type {any} */ ({ pl: p.id, id: c.id, name: c.name, count: c.count });
+        if (tiles && c.letters) cat.letters = c.letters;
         if (hidden) cat.hidden = true;
         if (!tiles && vodNotNew(kind, p.id)[c.id]) cat.notNew = true;
         out.categories.push(cat);

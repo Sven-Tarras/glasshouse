@@ -6,8 +6,8 @@
  *   - vod and series: the account's categories and its films or series,
  *     published as small files the server and the film page read a page at a
  *     time: index.json (the categories with their counts), new.json (those
- *     added last), and c/<category>-<page>.json, films by name
- *     and series newest first; all.jsonl is for the search. For series also first.json, those the provider did not
+ *     added last), and c/<category>-<page>.json, by name;
+ *     all.jsonl is for the search. For series also first.json, those the provider did not
  *     have before, and known.json, when each id was first seen. favs.json has
  *     the owner's favourites as the list has them now.
  *   - vodsearch: films or series by name, over all.jsonl.
@@ -18,7 +18,7 @@
  * A film: { id, n: name, c: category, x: file extension, y: year, r: rating
  * of 10, p: poster, t: quality marks, a: when added (s), d: the start of its
  * description }, each but the first four only where known. A series is the same
- * without x and d, its a when it last changed.
+ * without x, its a when it last changed.
  *
  * Strict ES5: runs on node 0.12.
  */
@@ -33,7 +33,7 @@ var NEW_KEEP = 400;
 // More new ids than this share at once is a provider numbering its list anew, not new series.
 var RENUMBERED_SHARE = 0.25;
 // Of this version's index.json: an older list is read again (lib/iptv).
-var VERSION = 3;
+var VERSION = 4;
 var CATEGORIES_MAX = 2000;
 var SEARCH_MAX = 96;
 // A description's characters, and bytes, in the lists, so that a page, a search's answer and the newest 400 stay within their limits.
@@ -79,7 +79,7 @@ function tidyTitle(raw) {
   return { name: parse.clip(name || whole, 120), year: year, tags: tags };
 }
 
-// What films are put in order by: without accents, and "Rocky 2" before "Rocky 10".
+// What a category is put in order by: without accents, and "Rocky 2" before "Rocky 10".
 function nameKey(name) {
   return parse.fold(name).replace(/^[\s#'"(\[.\u2018-\u201e\u2026\u00ab\u00bb\u00a1\u00bf-]+(?=.)/, '').replace(/\d+/g, function (n) { return n.length < 6 ? ('00000' + n).slice(-6) : n; });
 }
@@ -104,11 +104,7 @@ function extension(v) {
 // One record of get_vod_streams as a film, or null.
 function filmOf(s) {
   var film = itemOf(s, 'stream_id');
-  if (!film) return null;
-  film.x = extension(s.container_extension);
-  var plot = text(s.plot, PLOT_MAX);
-  while (Buffer.byteLength(plot, 'utf8') > PLOT_BYTES) plot = plot.slice(0, plot.length - 10);
-  if (plot) film.d = plot;
+  if (film) film.x = extension(s.container_extension);
   return film;
 }
 
@@ -127,6 +123,9 @@ function itemOf(s, idField) {
   var poster = posterUrl(s.stream_icon || s.cover);
   if (poster) film.p = poster;
   if (t.tags.length) film.t = t.tags;
+  var plot = text(s.plot, PLOT_MAX);
+  while (Buffer.byteLength(plot, 'utf8') > PLOT_BYTES) plot = plot.slice(0, plot.length - 10);
+  if (plot) film.d = plot;
   return film;
 }
 
@@ -138,7 +137,7 @@ function isArray(v) { return Object.prototype.toString.call(v) === '[object Arra
  * eachLine, mkdirs, say and fail.
  */
 module.exports = function (tools) {
-  var FILMS = { categories: 'get_vod_categories', list: 'get_vod_streams', added: 'added', of: filmOf, byName: true };
+  var FILMS = { categories: 'get_vod_categories', list: 'get_vod_streams', added: 'added', of: filmOf };
   // A series counts as new again once an episode is added.
   var SERIES = { categories: 'get_series_categories', list: 'get_series', added: 'last_modified', of: seriesOf, first: true };
 
@@ -181,7 +180,7 @@ module.exports = function (tools) {
         if (added) film.a = added;
         if (favs[film.id]) favourites.push(film);
         if (ids) ids.push({ id: film.id, film: film });
-        var text = JSON.stringify(film), line = (what.byName ? nameKey(film.n) : added) + '\t' + text + '\n';
+        var text = JSON.stringify(film), line = nameKey(film.n) + '\t' + text + '\n';
         held[film.c] = (held[film.c] || '') + line;
         heldBytes += line.length;
         counts[film.c] = (counts[film.c] || 0) + 1;
@@ -200,16 +199,22 @@ module.exports = function (tools) {
           var rows = [], raw = path.join(tmp, 'raw', id);
           tools.eachLine(raw, function (l) {
             var tab = l.indexOf('\t');
-            if (tab > 0) rows.push({ key: what.byName ? l.slice(0, tab) : -l.slice(0, tab), at: rows.length, text: l.slice(tab + 1) });
+            if (tab > 0) rows.push({ key: l.slice(0, tab), at: rows.length, text: l.slice(tab + 1) });
           });
           fs.unlinkSync(raw);
           rows.sort(function (a, b) { return a.key < b.key ? -1 : a.key > b.key ? 1 : a.at - b.at; });
+          // Where each letter begins, for the page's letter bar; "#" is what stands before A.
+          var letters = {};
+          rows.forEach(function (r, i) {
+            var c = r.key.charAt(0);
+            if (c >= 'a' && c <= 'z') { if (!letters.hasOwnProperty(c)) letters[c] = i; } else if (i === 0) letters['#'] = 0;
+          });
           for (var page = 0; page * PAGE < rows.length; page++) {
             tools.writeLimited(path.join(tmp, 'c', id + '-' + page + '.json'),
               '{"items":[' + rows.slice(page * PAGE, (page + 1) * PAGE).map(function (r) { return r.text; }).join(',') + ']}', PAGE_BYTES);
           }
           rows.forEach(function (r) { all.line(r.text); });
-          listed.push({ id: id, name: names[id], count: rows.length });
+          listed.push({ id: id, name: names[id], count: rows.length, letters: letters });
         });
         all.close();
         fs.rmdirSync(path.join(tmp, 'raw'));

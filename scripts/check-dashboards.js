@@ -7955,7 +7955,7 @@ async function visitFilms(browser, base, problems) {
   await page.route('**/api/iptv/lease', r => r.fulfill({ json: { ok: true } }));
   let late = 0;
   await page.route('**/api/iptv/vod?kind=vod&tiles=1', r => setTimeout(() => r.fulfill({ json: { ok: true, on: true, state: 'ready', total: 480, playlists: ['p1'], continuing: [],
-    categories: ['Films (2026)', 'Films (2025)', 'Drama', 'Crime &amp; Noir', 'Tales', 'Sea - Collection'].map((name, i) => ({ pl: 'p1', id: String(i + 1), name, count: 80 })) } }), late));
+    categories: ['Films (2026)', 'Films (2025)', 'Drama', 'Crime &amp; Noir', 'Tales', 'Sea - Collection'].map((name, i) => ({ pl: 'p1', id: String(i + 1), name, count: 80, letters: { '#': 0, c: 25, t: 70 } })) } }), late));
   await page.route('**/api/iptv/vod/**', r => {
     const u = new URL(r.request().url()), q = u.searchParams, what = u.pathname.split('/').pop();
     if (what === 'progress') { saved.push(r.request().postDataJSON()); return r.fulfill({ json: { ok: true, kept: true } }); }
@@ -7990,8 +7990,14 @@ async function visitFilms(browser, base, problems) {
     await key(40, 5); await key(39); await walls('Film 1-51', 'Down and Right on the wall');
     if (!await waitUntil(page, () => asked.includes('1/1'))) fail('the next page was not read near the end of the wall');
     if (await page.locator('#wallTiles .film').count() > 60) fail('films far from the focus are drawn on the wall');
+    // Right from the last column to the letters, and down to the next one that has films.
+    await key(39, 9); await key(40); await walls('Film 1-70', 'the letter T');
+    if (await page.locator('.letter.at').textContent() !== 'T') fail('the letter in focus');
+    await key(38); await walls('Film 1-25', 'up to C');
+    await key(37); await key(39); await walls('Film 1-26', 'Left back to the wall');
     await key(403);
     await walls('Film 1-79', 'Red to the newest');
+    if (await page.locator('.letter').count()) fail('the letters stand beside an order that is not by name');
     await key(39); await walls('Film 1-78', 'the second newest');
     await key(34); await walls('Film 2-0', 'CH- to the next category');
     await key(404); await key(40); await key(13);
@@ -8063,7 +8069,7 @@ async function visitSeries(browser, base, problems) {
     if (await page.locator('.film.on .ep').textContent() !== 'S1 E2') fail('Continue watching does not name the episode');
     // New series under Continue watching; Yellow makes a favourite, whose row comes in between without moving the focus.
     await key(40); await key(39);
-    if (!await waitUntil(page, async () => await page.locator('.row.on h2').textContent() === 'New series' && await page.locator('#title').textContent() === 'Series 9')) fail('new series: ' + await page.locator('#title').textContent());
+    if (!await waitUntil(page, async () => await page.locator('.row.on .h').textContent() === 'New series' && await page.locator('#title').textContent() === 'Series 9')) fail('new series: ' + await page.locator('#title').textContent());
     await key(405);
     if (!await waitUntil(page, () => page.evaluate(() => window.TVWebFilms.state().rows[1].cat === 'favourites'))) fail('Yellow added no favourite');
     if (await page.locator('#title').textContent() !== 'Series 9') fail('a favourite added moved the focus to ' + await page.locator('#title').textContent());

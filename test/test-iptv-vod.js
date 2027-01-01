@@ -112,7 +112,7 @@ function read(id) {
   var all = iptv.vod('vod', false), tv = iptv.vod('vod', true);
   assert.strictEqual(all.total, FILMS + 1);
   assert.deepEqual(all.categories.map(function (c) { return [c.name, c.count, !!c.hidden]; }), [['Drama', 130, false], ['XXX', 1, true]], 'an empty category is left out, one for adults hidden');
-  assert.deepEqual(tv.categories.map(function (c) { return c.id; }), ['7'], 'the film page has only those shown');
+  assert.deepEqual(tv.categories.map(function (c) { return [c.id, c.letters]; }), [['7', { h: 0 }]], 'the film page has only those shown, with where their letters begin');
   var first = iptv.vodPage('vod', id, '7', 0), last = iptv.vodPage('vod', id, '7', 2), newest = iptv.vodPage('vod', id, 'new', 0);
   assert.strictEqual(first.items.length, 60);
   assert.deepEqual(newest.items[0], { id: '229', n: 'Harbour 129', c: '7', x: 'mkv', y: 2001, r: 7.3, p: 'http://img.test/129.jpg', a: 1129, pl: id }, 'the newest first');

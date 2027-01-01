@@ -15,8 +15,10 @@
     chUp: 33, chDown: 34, play: 415, pause: 19, stop: 413, forward: 417, rewind: 412 };
   // The first page (vod.html): a poster's width with its gap, those across, the heights of its lines and of their view.
   var FILM_W = 180, ACROSS = 9, POSTERS_H = 322, YEARS_H = 112, MORE_H = 54, TITLE_H = 54, ROWS_VIEW = 822;
-  var YEARS_ACROSS = 5, MORE_ACROSS = 5;
+  var YEARS_ACROSS = 5, MORE_ACROSS = 5, FEW_ACROSS = 6;
   var COLUMNS = 10, LINES = 3, WALL_W = 176, WALL_H = 250;
+  // Films in one of the server's pages (lib/iptv-vod-job).
+  var PAGE = 60;
   // How long the focus rests on a film before its description is asked for, and how many are kept.
   var ABOUT_MS = 450, ABOUTS_KEPT = 60;
   var BEAT_MS = 5000, FRONT_WAIT_MS = 10000;
@@ -96,15 +98,16 @@
 
   /*
    * The first page's lines, top to bottom (rows):
-   *   - of posters: { title, pl, cat, items, pages, more, loading, col }, read a
-   *     page at a time as the focus nears the end;
+   *   - of posters: { title, pl, cat, items, more, loading, col }, read at once;
    *   - of categories: { areas: [category], col, kind: 'years' or 'more' }. A
    *     provider's categories told apart only by a year ("Ultra HD - 2026",
    *     "Ultra HD - 2025") share a line, the others follow as a small list.
-   * A category is a line of posters itself, which the wall shows.
+   * A category: { title, count, pl, cat, items, asked, letters }. items is as
+   * long as the category, with what was read of it in place: the wall asks for
+   * the pages it shows (asked), wherever a letter leads.
    */
   function categoryRow(c) {
-    return { title: areaName(c.name) || SAY.other, count: c.count, pl: c.pl, cat: c.id, items: [], pages: 0, more: true, loading: false, col: 0 };
+    return { title: areaName(c.name) || SAY.other, count: c.count, pl: c.pl, cat: c.id, items: new Array(c.count), asked: {}, waiting: 0, letters: c.letters || null };
   }
   var YEAR = /[\s\-–(\[]*\b((?:19|20)\d\d)\b[)\]]*\s*$/;
   // "Alle Filme (2026)" as "Alle Filme 2026", and without "- Collection"; some panels escape "&".
@@ -128,11 +131,11 @@
       c.label = f.year || t('home.films.allYears', 'All years');
       line.areas.push(c);
     });
-    // Without a line of years, a handful of categories get the large tiles.
-    var large = !families.length && rest.length <= YEARS_ACROSS * 2;
+    // Without a line of years, a handful of categories are one line of tiles.
+    if (!families.length && rest.length && rest.length <= FEW_ACROSS) return [{ key: 'few', title: '', cat: 'years', kind: 'years', few: true, areas: rest, col: 0 }];
     for (var i = 0; i < rest.length; i += MORE_ACROSS) {
       families.push({ key: 'more' + i, title: i ? '' : families.length ? t('home.films.moreCategories', 'More categories') : t('home.films.areas', 'Categories'),
-        cat: 'more', kind: large ? 'years' : 'more', areas: rest.slice(i, i + MORE_ACROSS), col: 0 });
+        cat: 'more', kind: 'more', areas: rest.slice(i, i + MORE_ACROSS), col: 0 });
     }
     return families;
   }
@@ -184,22 +187,31 @@
     }
     // The series the provider did not have before; those with new episodes are under "Recently added".
     (overview.first || []).forEach(function (pl) {
-      rows.push(keep && old[pl + '/first'] || { title: t('home.series.first', 'New series'), pl: pl, cat: 'first', items: [], pages: 0, more: true, loading: false, col: 0 });
+      rows.push(keep && old[pl + '/first'] || { title: t('home.series.first', 'New series'), pl: pl, cat: 'first', items: [], more: true, loading: false, col: 0 });
     });
     if (overview.episodes) {
       if (overview.episodes.length) rows.push({ title: t('home.series.episodes', 'New episodes of the favourites'), cat: 'episodes', items: overview.episodes, more: false, col: 0 });
     } else (overview.playlists || []).forEach(function (pl) {
-      rows.push(keep && old[pl + '/new'] || { title: t('home.films.new', 'Recently added'), pl: pl, cat: 'new', items: [], pages: 0, more: true, loading: false, col: 0 });
+      rows.push(keep && old[pl + '/new'] || { title: t('home.films.new', 'Recently added'), pl: pl, cat: 'new', items: [], more: true, loading: false, col: 0 });
     });
-    rows = rows.concat(areaLines(overview.categories.map(function (c) {
-      var r = keep && old[c.pl + '/' + c.id] || categoryRow(c);
+    var lines = /** @type {any[]} */ (areaLines(overview.categories.map(function (c) {
+      var r = keep && old[c.pl + '/' + c.id];
+      // Read anew since, its films stand elsewhere.
+      if (!r || r.count !== c.count) r = categoryRow(c);
       names[c.pl + '/' + c.id] = r.title;
       return r;
     })));
+    // One line of them leaves room for the newest below; more come last.
+    if (lines.length === 1 && lines[0].few) {
+      rows.splice(rows[0] && rows[0].cat === 'continue' ? 1 : 0, 0, lines[0]);
+      // What is new before the favourites, which change less.
+      rows = rows.filter(function (r) { return r.cat !== 'favourites'; }).concat(rows.filter(function (r) { return r.cat === 'favourites'; }));
+    }
+    else rows = rows.concat(lines);
     var top = 0;
     rows.forEach(function (r) {
       r.top = top;
-      top += !r.areas ? POSTERS_H : r.kind === 'years' ? YEARS_H : MORE_H + (r.title ? TITLE_H : 0);
+      top += !r.areas ? POSTERS_H : r.few ? YEARS_H + 24 : r.kind === 'years' ? YEARS_H : MORE_H + (r.title ? TITLE_H : 0);
     });
     at.height = top;
     at.row = 0;
@@ -226,19 +238,35 @@
     else renderRows();
   }
 
-  function need(r, then) {
-    if (!r || !r.more || r.loading) return;
-    r.loading = true;
-    ask('/page', '&pl=' + encodeURIComponent(r.pl) + '&cat=' + encodeURIComponent(r.cat) + '&page=' + r.pages, function (d) {
-      r.loading = false;
-      r.pages++;
-      var items = d && d.ok && d.items || [];
-      if (!items.length || r.cat === 'new' || r.cat === 'first') r.more = false;
-      r.items = r.items.concat(items);
-      if (r.count && r.items.length >= r.count) r.more = false;
-      if (then) return then();
+  function readPage(r, page, then) {
+    ask('/page', '&pl=' + encodeURIComponent(r.pl) + '&cat=' + encodeURIComponent(r.cat) + '&page=' + page, function (d) {
+      then(d && d.ok && d.items || []);
       if (view === 'browse') { if (wall) renderWall(); else renderRows(); }
     });
+  }
+  // The newest, or the new series: one page.
+  function need(r) {
+    if (!r.more || r.loading) return;
+    r.loading = true;
+    readPage(r, 0, function (items) {
+      r.loading = r.more = false;
+      r.items = items;
+    });
+  }
+  // A page of a category. One the server does not have leaves its places empty rather than being asked for again.
+  function needPage(c, page) {
+    if (c.asked[page] || page * PAGE >= c.count) return;
+    c.asked[page] = true;
+    c.waiting++;
+    readPage(c, page, function (items) {
+      c.waiting--;
+      items.forEach(function (f, i) { if (page * PAGE + i < c.count) c.items[page * PAGE + i] = f; });
+    });
+  }
+  // The first page not asked for yet, or -1.
+  function unread(c) {
+    for (var page = 0; page * PAGE < c.count; page++) if (!c.asked[page]) return page;
+    return -1;
   }
 
   // An episode's number, "S2 E5" in English.
@@ -291,7 +319,7 @@
         d = drawn[key] = { node: node, strip: strip, tiles: {} };
       }
       keep[key] = true;
-      d.node.className = 'row' + (r.areas ? ' ' + r.kind + (r.title ? '' : ' untitled') : '') + (i === at.row && !at.onSearch ? ' on' : '');
+      d.node.className = 'row' + (r.areas ? ' ' + r.kind + (r.few ? ' few' : '') + (r.title ? '' : ' untitled') : '') + (i === at.row && !at.onSearch ? ' on' : '');
       if (r.areas) return drawAreas(d, r, i);
       if (!r.items.length) need(r);
       drawStrip(d, r, i);
@@ -326,18 +354,18 @@
     keepTiles(d.strip, d.tiles, want);
     Object.keys(d.tiles).forEach(function (k) { d.tiles[k].className = 'film' + (k === focus ? ' on' : ''); });
     d.strip.style.webkitTransform = d.strip.style.transform = 'translateX(' + -left * FILM_W + 'px)';
-    if (r.items.length && r.col > r.items.length - ACROSS * 2) need(r);
   }
 
-  function areaLeft(r, j) { return r.kind === 'years' ? 220 + j * 306 : j * 350; }
+  function areaLeft(r, j) { return r.few ? j * 293 : r.kind === 'years' ? 220 + j * 306 : j * 350; }
+  function acrossOf(r) { return r.few ? FEW_ACROSS : r.kind === 'years' ? YEARS_ACROSS : MORE_ACROSS; }
   function drawAreas(d, r, i) {
     // More years than the line holds: those around the focus.
-    var left = r.kind === 'years' ? Math.max(0, Math.min(r.col - 2, r.areas.length - YEARS_ACROSS)) : 0, want = {};
+    var left = r.kind === 'years' ? Math.max(0, Math.min(r.col - 2, r.areas.length - acrossOf(r))) : 0, want = {};
     r.areas.forEach(function (c, j) {
-      if (j < left || j >= left + (r.kind === 'years' ? YEARS_ACROSS : MORE_ACROSS)) return;
+      if (j < left || j >= left + acrossOf(r)) return;
       // Two posters of each, once its films are read.
-      if (r.kind === 'years' && !c.items.length) need(c);
-      want[j + '/' + left + '/' + (c.items.length ? 1 : 0)] = function () {
+      if (r.kind === 'years') needPage(c, 0);
+      want[j + '/' + left + '/' + (c.items[0] ? 1 : 0)] = function () {
         var a = el('area');
         if (r.kind === 'years') {
           c.items.slice(0, 2).forEach(function (f) { var p = el('peek'); picture(p, f.p); a.appendChild(p); });
@@ -465,8 +493,8 @@
   /*
    * wall: one category's films, or a search's, as a wall of posters under the
    * film in focus: { row: the category, items, at, top: the first line in
-   * view, sort, search, gen, tiles }. A category is read a page at a time,
-   * by name; in another order it is read to its end and sorted here.
+   * view, sort, search, gen, tiles, onLetters: the letter bar has the focus }.
+   * A category comes by name; for another order all of it is read and sorted here.
    */
   function openArea(c) {
     var r = rows[at.row];
@@ -512,53 +540,99 @@
     var r = w.row;
     if (wall !== w) return;
     w.at = w.top = 0;
-    if (!SORT[w.sort]) w.items = r.items;
-    else if (!r.more) w.items = r.items.slice().sort(SORT[w.sort]);
-    else {
-      w.items = [];
-      // A page already on its way is waited for.
-      if (r.loading) setTimeout(function () { sortWall(w); }, 100);
-      else if (!w.reading) { w.reading = true; need(r, function () { w.reading = false; sortWall(w); }); }
-    }
+    w.onLetters = false;
+    w.sorting = !!SORT[w.sort];
+    w.items = w.sorting ? [] : r.items;
     renderWall();
+  }
+  // Reads on, two pages at a time, until the category can be sorted.
+  function readOn(w) {
+    var page;
+    while (w.row.waiting < 2 && (page = unread(w.row)) !== -1) needPage(w.row, page);
+    if (w.row.waiting) return;
+    w.sorting = false;
+    w.items = w.row.items.filter(Boolean).sort(SORT[w.sort]);
   }
 
   function renderWall() {
     var w = wall, want = {}, line = Math.floor(w.at / COLUMNS), typing = document.activeElement === $('query'), focus = '';
-    // The category's own list grows under it, and was replaced when the films came.
-    if (w.row && !w.sort) w.items = w.row.items;
+    if (w.sorting) readOn(w);
     if (line < w.top) w.top = line;
     if (line > w.top + LINES - 1) w.top = line - LINES + 1;
-    if (w.row && !w.sort && w.at + COLUMNS * 5 > w.items.length) need(w.row);
-    w.items.slice(0, (w.top + LINES + 1) * COLUMNS).forEach(function (f, j) {
-      if (j < (w.top - 1) * COLUMNS) return;
-      var key = tileKey(j, f);
-      if (j === w.at && !typing) focus = key;
+    var from = Math.max(0, w.top - 1) * COLUMNS, to = Math.min(w.items.length, (w.top + LINES + 1) * COLUMNS);
+    if (w.row && !w.sort) {
+      needPage(w.row, Math.floor(from / PAGE));
+      needPage(w.row, Math.floor((to + COLUMNS) / PAGE));
+    }
+    for (var n = from; n < to; n++) place(n);
+    function place(j) {
+      var f = w.items[j], key = f ? tileKey(j, f) : j + '/empty';
+      if (j === w.at && !typing && !w.onLetters) focus = key;
       want[key] = function () {
-        var tile = filmTile(f, w.search ? areaOf(f) : '');
+        var tile = f ? filmTile(f, w.search ? areaOf(f) : '') : el('film');
         tile.style.left = j % COLUMNS * WALL_W + 'px';
         tile.style.top = Math.floor(j / COLUMNS) * WALL_H + 'px';
-        tile.onclick = function () { if (menu) return; w.at = j; $('query').blur(); renderWall(); openFilm(); };
+        tile.onclick = function () { if (menu) return; w.at = j; w.onLetters = false; $('query').blur(); renderWall(); openFilm(); };
         tile.onmousemove = function () {
-          if (menu || w.at === j || document.activeElement === $('query')) return;
+          if (menu || w.onLetters || w.at === j || document.activeElement === $('query')) return;
           w.at = j;
           renderWall();
         };
         return tile;
       };
-    });
+    }
     var box = $('wallTiles');
     keepTiles(box, w.tiles, want);
     Object.keys(w.tiles).forEach(function (k) { w.tiles[k].className = 'film' + (k === focus ? ' on' : ''); });
     box.style.webkitTransform = box.style.transform = 'translateY(' + -w.top * WALL_H + 'px)';
     $('wall').className = w.search ? 'searching' : '';
     renderWallTitle();
+    renderLetters();
     renderAbout();
+  }
+
+  /*
+   * The letter bar right of a category by name: each letter's first film. In
+   * focus (Right from the last column), Up and Down go from letter to letter
+   * and the wall follows.
+   */
+  var LETTERS = '#abcdefghijklmnopqrstuvwxyz'.split('');
+  function lettersOf(w) { return w.row && !w.sort && w.row.letters && w.row.count > COLUMNS * LINES ? w.row.letters : null; }
+  // The letter the film in focus stands under.
+  function letterAt(w, starts) {
+    var found = -1;
+    LETTERS.forEach(function (c, i) { if (starts[c] <= w.at) found = i; });
+    return found;
+  }
+  function renderLetters() {
+    var box = $('letters'), starts = lettersOf(wall), now = starts ? letterAt(wall, starts) : -1;
+    box.textContent = '';
+    box.className = wall.onLetters ? 'on' : '';
+    if (!starts) return;
+    LETTERS.forEach(function (c, i) {
+      var d = el('letter' + (i === now ? ' at' : starts[c] === undefined ? ' none' : ''), c.toUpperCase());
+      d.onclick = function () { if (!menu && starts[c] !== undefined) { goToFilm(starts[c]); renderWall(); } };
+      box.appendChild(d);
+    });
+  }
+  function goToFilm(i) {
+    wall.at = i;
+    wall.top = Math.max(0, Math.min(Math.floor(i / COLUMNS), Math.floor((wall.items.length - 1) / COLUMNS) - LINES + 1));
+  }
+  function letterKey(k) {
+    var starts = lettersOf(wall), by = k === KEY.up ? -1 : 1, i = letterAt(wall, starts);
+    if (k === KEY.up || k === KEY.down) {
+      for (i += by; LETTERS[i] && starts[LETTERS[i]] === undefined;) i += by;
+      if (LETTERS[i]) goToFilm(starts[LETTERS[i]]);
+    } else if (k === KEY.left || k === KEY.ok || k === KEY.back || k === KEY.esc) wall.onLetters = false;
+    else return false;
+    renderWall();
+    return true;
   }
   function renderWallTitle() {
     var w = wall, all = areas(), next = w.row && all[all.indexOf(w.row) + 1];
     $('wName').textContent = w.search ? w.note || '' : w.row.title;
-    $('wCount').textContent = w.search ? '' : countText(w.row.count) + ', ' + (w.sort && w.row.more ? t('home.films.sorting', 'sorting…') : sorts()[w.sort]);
+    $('wCount').textContent = w.search ? '' : countText(w.row.count) + ', ' + (w.sorting ? t('home.films.sorting', 'sorting…') : sorts()[w.sort]);
     $('wNext').textContent = next ? t('home.films.nextCategory', 'CH−  {name}', { name: next.title }) : '';
   }
 
@@ -606,6 +680,7 @@
   }
   function wallKey(k) {
     var w = wall, last = w.items.length - 1, all, i;
+    if (w.onLetters && letterKey(k)) return;
     if (k === KEY.back || k === KEY.esc) return closeWall();
     if (k === KEY.blue) return openSearch();
     if (k === KEY.yellow) return toggleFavourite(focused());
@@ -622,8 +697,10 @@
     if (k === KEY.left) {
       if (w.at % COLUMNS) w.at--;
       else if (!w.search) return openMenu();
-    } else if (k === KEY.right) { if (w.at % COLUMNS < COLUMNS - 1 && w.at < last) w.at++; }
-    else if (k === KEY.up) {
+    } else if (k === KEY.right) {
+      if (w.at % COLUMNS < COLUMNS - 1 && w.at < last) w.at++;
+      else if (lettersOf(w)) w.onLetters = true;
+    } else if (k === KEY.up) {
       if (w.at < COLUMNS) { if (w.search) { $('query').focus(); renderWall(); } return; }
       w.at = Math.max(w.at % COLUMNS, w.at - COLUMNS * heldLines(k));
     } else if (k === KEY.down) {
