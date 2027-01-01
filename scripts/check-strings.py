@@ -70,6 +70,9 @@ LOADED = {'dashboard.html': ['dashboard-iptv.js', 'iptv-finder.js'], 'home.html'
 PAGES.append('vod.html')
 CONVERTED['vod.html'] = ['<body>']
 LOADED['vod.html'] = ['vod.js']
+PAGES.append('series.html')
+CONVERTED['series.html'] = ['<body>']
+LOADED['series.html'] = ['series.js']
 LOADED['home.html'].append('home-iptv-extras.js')
 
 KEY_RE = re.compile(r'^[a-z][a-zA-Z0-9]*(\.[a-zA-Z0-9]+)*$')

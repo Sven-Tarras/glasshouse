@@ -7950,7 +7950,7 @@ async function visitFilms(browser, base, problems) {
   page.on('pageerror', e => fail(e.message));
   await standInPlayer(page);
   const asked = [], saved = [];
-  const film = (cat, i) => ({ id: String(cat * 1000 + i), n: 'Film ' + cat + '-' + i, c: String(cat), x: 'mkv', y: 2001, pl: 'p1' });
+  const film = (cat, i) => ({ id: String(cat * 1000 + i), n: 'Film ' + cat + '-' + i, c: String(cat), x: 'mkv', y: 2001, a: 1 + i, pl: 'p1' });
   await page.route('**/api/home/beat', r => r.fulfill({ json: { ok: true, front: true } }));
   await page.route('**/api/iptv/lease', r => r.fulfill({ json: { ok: true } }));
   let late = 0;
@@ -7990,10 +7990,9 @@ async function visitFilms(browser, base, problems) {
     await key(40, 7); await key(39); await walls('Film 1-57', 'Down and Right on the wall');
     if (!await waitUntil(page, () => asked.includes('1/1'))) fail('the next page was not read near the end of the wall');
     if (await page.locator('#wallTiles .film').count() > 60) fail('films far from the focus are drawn on the wall');
-    await key(403); await key(403); await key(403);
-    await walls('Film 1-0', 'Red to A to Z');
-    await key(39); await walls('Film 1-1', 'the second by name');
-    await key(39); await walls('Film 1-10', 'the third by name');
+    await key(403);
+    await walls('Film 1-79', 'Red to the newest');
+    await key(39); await walls('Film 1-78', 'the second newest');
     await key(34); await walls('Film 2-0', 'CH- to the next category');
     await key(404); await key(40); await key(13);
     await walls('Film 3-0', 'the category picked');
@@ -8064,7 +8063,7 @@ async function visitSeries(browser, base, problems) {
     if (await page.locator('.film.on .ep').textContent() !== 'S1 E2') fail('Continue watching does not name the episode');
     // New series under Continue watching; Yellow makes a favourite, whose row comes in between without moving the focus.
     await key(40); await key(39);
-    if (!await waitUntil(page, async () => await page.locator('.row.on .h').textContent() === 'New series' && await page.locator('#title').textContent() === 'Series 9')) fail('new series: ' + await page.locator('#title').textContent());
+    if (!await waitUntil(page, async () => await page.locator('.row.on h2').textContent() === 'New series' && await page.locator('#title').textContent() === 'Series 9')) fail('new series: ' + await page.locator('#title').textContent());
     await key(405);
     if (!await waitUntil(page, () => page.evaluate(() => window.TVWebFilms.state().rows[1].cat === 'favourites'))) fail('Yellow added no favourite');
     if (await page.locator('#title').textContent() !== 'Series 9') fail('a favourite added moved the focus to ' + await page.locator('#title').textContent());

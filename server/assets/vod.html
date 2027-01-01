@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- The series have a page of their own, opened by the same address. -->
+<script>if (/[?&]kind=series(&|$)/.test(location.search)) location.replace('/assets/series.html' + location.search);</script>
 <!-- As on Home: some providers refuse a stream asked for with localhost as its Referer. -->
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
@@ -162,8 +164,8 @@ body{font-family:'Manrope',sans-serif;color:#ece7df;-webkit-font-smoothing:antia
       <div id="wallWrap"><div id="wallTiles"></div></div>
     </div>
     <input id="query" type="text" autocomplete="off" style="display:none">
-    <div id="hints" class="hints"><span id="hSort"><i style="background:#cf4a45"></i><span style="margin:0" data-t="home.films.sort">Sort</span></span><span><i style="background:#3f9d57"></i><span id="hCats" style="margin:0" data-t="home.films.categories">Categories</span></span><span><i style="background:#d9b13b"></i><span style="margin:0" data-t="home.films.favouriteKey">Favourite</span></span><span><i style="background:#3f78d8"></i><span id="hSearch" style="margin:0" data-t="home.films.search">Search</span></span></div>
-    <div id="menu"><h3 data-t="home.films.categories">Categories</h3><div id="menuList"></div></div>
+    <div id="hints" class="hints"><span id="hSort"><i style="background:#cf4a45"></i><span style="margin:0" data-t="home.films.sort">Sort</span></span><span><i style="background:#3f9d57"></i><span id="hCats" style="margin:0" data-t="home.films.areas">Categories</span></span><span><i style="background:#d9b13b"></i><span style="margin:0" data-t="home.films.favouriteKey">Favourite</span></span><span><i style="background:#3f78d8"></i><span id="hSearch" style="margin:0" data-t="home.films.search">Search</span></span></div>
+    <div id="menu"><h3 data-t="home.films.areas">Categories</h3><div id="menuList"></div></div>
   </div>
   <div id="backing"><div id="back"></div><div id="shade"></div></div>
   <div id="detail" class="layer">

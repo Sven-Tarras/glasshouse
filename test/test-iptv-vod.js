@@ -59,11 +59,12 @@ var provider = http.createServer(function (req, res) {
     if (refuse) { res.writeHead(403); return res.end(); }
     var list = [];
     for (var i = 0; i < FILMS; i++) list.push({ stream_id: 100 + i, name: 'DE - Harbour ' + i + ' (2001)', category_id: '7', added: String(1000 + i), container_extension: 'mkv', stream_icon: 'http://img.test/' + i + '.jpg', rating: '7.25' });
+    list[3].plot = new Array(200).join('\u00e4 ');
     list.push({ stream_id: 900, name: 'Late', category_id: '8', added: '999999', container_extension: 'mp4' });
     return json(list);
   }
   if (action === 'get_series_categories') return json([{ category_id: '7', category_name: 'Drama' }]);
-  if (action === 'get_series') return json([{ series_id: 40, name: 'DE - Tides (2010)', category_id: '7', last_modified: '10', cover: 'http://img.test/s.jpg', plot: new Array(200).join('\u00e4 ') }, { series_id: 41, name: 'Late Tides', category_id: '7', last_modified: '20' }].concat(more));
+  if (action === 'get_series') return json([{ series_id: 40, name: 'DE - Tides (2010)', category_id: '7', last_modified: '10', cover: 'http://img.test/s.jpg' }, { series_id: 41, name: 'Late Tides', category_id: '7', last_modified: '20' }].concat(more));
   if (action === 'get_series_info') return json({ info: { plot: 'Of tides.' }, episodes: { '1': [{ id: '501', episode_num: 1, title: 'Tides S01E01 - Ebb', container_extension: 'mkv', season: 1 }, { id: '502', episode_num: 2, container_extension: 'mkv', season: 1 }] } });
   if (action === 'get_vod_info') return json({ info: { plot: 'A harbour.', duration_secs: 5400, audio: { codec_name: 'eac3', channels: 6 }, video: { codec_name: 'hevc', width: 3840 } } });
   res.writeHead(404); res.end();
@@ -112,9 +113,11 @@ function read(id) {
   assert.strictEqual(all.total, FILMS + 1);
   assert.deepEqual(all.categories.map(function (c) { return [c.name, c.count, !!c.hidden]; }), [['Drama', 130, false], ['XXX', 1, true]], 'an empty category is left out, one for adults hidden');
   assert.deepEqual(tv.categories.map(function (c) { return c.id; }), ['7'], 'the film page has only those shown');
-  var first = iptv.vodPage('vod', id, '7', 0), last = iptv.vodPage('vod', id, '7', 2);
+  var first = iptv.vodPage('vod', id, '7', 0), last = iptv.vodPage('vod', id, '7', 2), newest = iptv.vodPage('vod', id, 'new', 0);
   assert.strictEqual(first.items.length, 60);
-  assert.deepEqual(first.items[0], { id: '229', n: 'Harbour 129', c: '7', x: 'mkv', y: 2001, r: 7.3, p: 'http://img.test/129.jpg', a: 1129, pl: id }, 'the newest first');
+  assert.deepEqual(newest.items[0], { id: '229', n: 'Harbour 129', c: '7', x: 'mkv', y: 2001, r: 7.3, p: 'http://img.test/129.jpg', a: 1129, pl: id }, 'the newest first');
+  assert.deepEqual([first.items[0].n, first.items[2].n, first.items[10].n, last.items[9].n], ['Harbour 0', 'Harbour 2', 'Harbour 10', 'Harbour 129'], 'a category by name, its numbers in order');
+  assert.ok(/^\u00e4 \u00e4/.test(first.items[3].d) && Buffer.byteLength(first.items[3].d, 'utf8') <= 300, 'the start of the description');
   assert.strictEqual(last.items.length, 10);
   assert.strictEqual(iptv.vodPage('vod', id, '7', 3).ok, false);
   assert.strictEqual(iptv.vodPage('vod', id, '../../config', 0).ok, false, 'a category is no path');
@@ -126,7 +129,7 @@ function read(id) {
   assert.strictEqual(iptv.vodPage('vod', id, 'new', 0).items.length, 0, 'left out of the new ones');
   assert.strictEqual(iptv.vodPage('vod', id, '7', 0).items.length, 60, 'its own row stays');
   assert.ok(iptv.setVod({ pl: id, id: '7', notNew: false }).ok);
-  console.log('  ✓ films are read by category, newest first, with the hidden left out');
+  console.log('  ✓ films are read by category and by name, with the hidden left out');
 
   assert.strictEqual(iptv.vodPlay('vod', id, '1/../2', 'mkv'), null);
   assert.strictEqual(iptv.vodPlay('vod', id, '229', 'm/k'), null);
@@ -137,17 +140,17 @@ function read(id) {
   delete iptv._accountRelays()[id];
   console.log('  ✓ a film\'s link is the account\'s, and its channels give way to it');
 
-  var film = first.items[0];
+  var film = newest.items[0];
   assert.strictEqual(iptv.setVodProgress({ pl: id, film: film, pos: 20, dur: 5400 }).kept, false, 'only looked into');
   assert.ok(iptv.setVodProgress({ pl: id, film: film, pos: 600, dur: 5400 }).kept);
   assert.strictEqual(iptv.vodPlay('vod', id, '229', 'mkv').pos, 600);
   assert.strictEqual(iptv.vod('vod', true).continuing[0].n, 'Harbour 129');
-  assert.strictEqual(iptv.vodPage('vod', id, '7', 0).items[0].pos, 600);
+  assert.strictEqual(iptv.vodPage('vod', id, '7', 2).items[9].pos, 600);
   iptv.setVodProgress({ pl: id, film: film, pos: 5300, dur: 5400 });
   assert.strictEqual(iptv.vod('vod', true).continuing.length, 0, 'watched to its credits');
-  assert.strictEqual(iptv.vodPage('vod', id, '7', 0).items[0].seen, true);
+  assert.strictEqual(iptv.vodPage('vod', id, '7', 2).items[9].seen, true);
   iptv.setVodProgress({ pl: id, film: film, forget: true });
-  assert.strictEqual(iptv.vodPage('vod', id, '7', 0).items[0].seen, undefined);
+  assert.strictEqual(iptv.vodPage('vod', id, '7', 2).items[9].seen, undefined);
   assert.strictEqual(iptv.setVodProgress({ pl: '../x', film: film, pos: 600 }).ok, false);
   console.log('  ✓ where a film was left is kept until it is finished');
 
@@ -173,8 +176,7 @@ function read(id) {
 
 function series(id) {
   var items = iptv.vodPage('series', id, '7', 0).items;
-  assert.ok(/^\u00e4 \u00e4/.test(items[1].d) && Buffer.byteLength(items[1].d, 'utf8') <= 300, 'the start of the description');
-  assert.deepEqual(items, [{ id: '41', n: 'Late Tides', c: '7', a: 20, pl: id }, { id: '40', n: 'Tides', c: '7', y: 2010, p: 'http://img.test/s.jpg', a: 10, d: items[1].d, pl: id }]);
+  assert.deepEqual(items, [{ id: '41', n: 'Late Tides', c: '7', a: 20, pl: id }, { id: '40', n: 'Tides', c: '7', y: 2010, p: 'http://img.test/s.jpg', a: 10, pl: id }]);
   assert.strictEqual(iptv.vod('vod', false).state, 'off', 'the films have a switch of their own');
   assert.strictEqual(iptv.vodPlay('series', id, '501', 'mkv').url, 'http://127.0.0.1:' + provider.address().port + '/series/sven/pa%20ss/501.mkv');
   assert.strictEqual(iptv.vodPlay('other', id, '501', 'mkv'), null);

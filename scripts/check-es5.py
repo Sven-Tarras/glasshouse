@@ -76,7 +76,7 @@ TV_PAGES = {'dashboard.html', 'setup.html', 'home.html', 'index.html', 'i18n.js'
             'media-events.js', 'home-iptv-dash.js', 'home-iptv.js', 'home-iptv-ui.js', 'radio-scene.js', 'home-iptv.css', 'iptv-names.js', 'iptv-logo-copies.js', 'iptv-finder.js', 'iptv-finder.css', 'dashboard-iptv.js', 'home-kit.js', 'home-early.js', 'switcher.js', 'devicons.js', 'ha-card.js', 'ha-card.css', 'home-web.html', 'home-minimal.html', 'example-launcher.html'}
 
 # This fork's own.
-TV_PAGES |= {'home-iptv-extras.js', 'vod.html', 'vod.js', 'pointer-off.js'}
+TV_PAGES |= {'home-iptv-extras.js', 'vod.html', 'vod.js', 'series.html', 'series.js', 'pointer-off.js'}
 
 
 def blank(src):
@@ -300,6 +300,6 @@ else:
                 assets / 'wakefocus-app' / 'index.html',
                 root / 'docs' / 'development' / 'example-launcher.html']
     # This fork's own.
-    targets += [assets / f for f in ('home-iptv-extras.js', 'vod.html', 'vod.js', 'pointer-off.js')]
+    targets += [assets / f for f in ('home-iptv-extras.js', 'vod.html', 'vod.js', 'series.html', 'series.js', 'pointer-off.js')]
 
 sys.exit(1 if sum(check(t) for t in targets) else 0)

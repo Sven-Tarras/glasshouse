@@ -131,7 +131,7 @@
     // Without a line of years, a handful of categories get the large tiles.
     var large = !families.length && rest.length <= YEARS_ACROSS * 2;
     for (var i = 0; i < rest.length; i += MORE_ACROSS) {
-      families.push({ key: 'more' + i, title: i ? '' : families.length ? t('home.films.moreCategories', 'More categories') : t('home.films.categories', 'Categories'),
+      families.push({ key: 'more' + i, title: i ? '' : families.length ? t('home.films.moreCategories', 'More categories') : t('home.films.areas', 'Categories'),
         cat: 'more', kind: large ? 'years' : 'more', areas: rest.slice(i, i + MORE_ACROSS), col: 0 });
     }
     return families;
@@ -466,7 +466,7 @@
    * wall: one category's films, or a search's, as a wall of posters under the
    * film in focus: { row: the category, items, at, top: the first line in
    * view, sort, search, gen, tiles }. A category is read a page at a time,
-   * newest first; in another order it is read to its end and sorted here.
+   * by name; in another order it is read to its end and sorted here.
    */
   function openArea(c) {
     var r = rows[at.row];
@@ -497,12 +497,13 @@
   }
 
   function sorts() {
-    return [t('home.films.sortNew', 'newest first'), t('home.films.sortRating', 'best rated first'), t('home.films.sortYear', 'by year'), t('home.films.sortName', 'A to Z')];
+    return [t('home.films.sortName', 'A to Z'), t('home.films.sortNew', 'newest first'), t('home.films.sortRating', 'best rated first'), t('home.films.sortYear', 'by year')];
   }
+  // null: as the server has them.
   var SORT = [null,
+    function (a, b) { return (b.a || 0) - (a.a || 0); },
     function (a, b) { return (b.r || 0) - (a.r || 0); },
-    function (a, b) { return (b.y || 0) - (a.y || 0); },
-    function (a, b) { return a.n.localeCompare(b.n); }];
+    function (a, b) { return (b.y || 0) - (a.y || 0); }];
   function changeSort() {
     wall.sort = (wall.sort + 1) % SORT.length;
     sortWall(wall);
