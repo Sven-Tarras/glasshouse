@@ -21,32 +21,71 @@ body{font-family:'Manrope',sans-serif;color:#ece7df;-webkit-font-smoothing:antia
 .layer{position:absolute;left:0;top:0;width:1920px;height:1080px;display:none}
 .layer.show{display:block}
 
-#head{position:absolute;left:90px;top:54px;width:1740px;height:150px}
-#title{font-family:'Outfit';font-weight:300;font-size:58px;line-height:70px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#sub{margin-top:8px;font-size:26px;line-height:36px;color:#a8a195;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#rowsWrap{position:absolute;left:0;top:216px;width:1920px;height:790px;overflow:hidden}
+#head{position:absolute;left:90px;top:44px;width:1240px;height:120px}
+#title{font-family:'Outfit';font-weight:300;font-size:52px;line-height:64px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sub{margin-top:4px;font-size:25px;line-height:34px;color:#a8a195;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#find{position:absolute;right:90px;top:52px;width:400px;height:64px;padding:0 28px;border-radius:14px;background:#1b1a18;font-size:25px;line-height:64px;color:#a8a195}
+#find.on{background:#ece7df;color:#141210}
+#rowsWrap{position:absolute;left:0;top:184px;width:1920px;height:822px;overflow:hidden}
 #rows{position:absolute;left:0;top:0;width:1920px;-webkit-transition:-webkit-transform .18s ease-out;transition:transform .18s ease-out}
-.row{position:absolute;left:0;width:1920px;height:430px}
-.row h2{position:absolute;left:90px;top:0;font-weight:600;font-size:28px;line-height:40px;color:#a8a195}
-.row h2 b{font-weight:400;font-size:22px;color:#6f6a61;margin-left:16px}
-.row.on h2{color:#ece7df}
-.strip{position:absolute;left:90px;top:56px;height:350px;-webkit-transition:-webkit-transform .18s ease-out;transition:transform .18s ease-out}
-.film{position:absolute;top:0;width:220px;height:330px;border-radius:12px;background:#1b1a18;overflow:hidden}
-.film img{position:absolute;left:0;top:0;width:220px;height:330px;object-fit:cover}
-.film .name{position:absolute;left:16px;right:16px;top:20px;font-size:24px;line-height:32px;max-height:256px;overflow:hidden;color:#c9c3b8}
-.film .bar{position:absolute;left:14px;right:14px;bottom:14px;height:6px;border-radius:3px;background:rgba(0,0,0,.65)}
+.row{position:absolute;left:0;width:1920px}
+.row .h{position:absolute;left:90px;top:0;font-weight:600;font-size:26px;line-height:38px;color:#a8a195;white-space:nowrap}
+.row.on .h{color:#ece7df}
+.strip{position:absolute;left:90px;top:50px;height:240px;-webkit-transition:-webkit-transform .18s ease-out;transition:transform .18s ease-out}
+.film{position:absolute;top:0;width:160px;height:240px;border-radius:12px;background:#1b1a18;overflow:hidden}
+.film img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.film .name{position:absolute;left:14px;right:14px;top:18px;font-size:21px;line-height:28px;max-height:168px;overflow:hidden;color:#c9c3b8}
+.film .from{position:absolute;left:0;right:0;bottom:0;height:34px;padding:0 4px;background:rgba(0,0,0,.82);color:#ece7df;font-size:18px;line-height:34px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.film .bar{position:absolute;left:12px;right:12px;bottom:14px;height:6px;border-radius:3px;background:rgba(0,0,0,.65)}
 .film .bar b{display:block;height:6px;border-radius:3px;background:#e0a24a}
-.film .fav{position:absolute;right:12px;bottom:30px;width:36px;height:36px;border-radius:18px;background:rgba(0,0,0,.75);color:#e0a24a;font-size:22px;line-height:35px;text-align:center}
-.film .ep{position:absolute;left:12px;top:12px;height:36px;padding:0 12px;border-radius:9px;background:rgba(0,0,0,.75);font-size:21px;font-weight:600;line-height:36px}
-.film .seen{position:absolute;right:12px;top:12px;width:36px;height:36px;border-radius:18px;background:rgba(0,0,0,.7);font-size:22px;line-height:36px;text-align:center}
-.film.on{box-shadow:0 0 0 5px #ece7df}
+.film .from~.bar{bottom:40px}
+.film .fav{position:absolute;right:10px;bottom:30px;width:36px;height:36px;border-radius:18px;background:rgba(0,0,0,.75);color:#e0a24a;font-size:22px;line-height:35px;text-align:center}
+.film .from~.fav{bottom:54px}
+.film .ep{position:absolute;left:10px;top:10px;height:34px;padding:0 10px;border-radius:9px;background:rgba(0,0,0,.75);font-size:20px;font-weight:600;line-height:34px}
+.film .seen{position:absolute;right:10px;top:10px;width:36px;height:36px;border-radius:18px;background:rgba(0,0,0,.7);font-size:22px;line-height:36px;text-align:center}
+.film.on,.area.on{box-shadow:0 0 0 5px #ece7df}
+.years .h{line-height:94px}
+.years .strip{top:0}
+.years .area{position:absolute;top:5px;width:290px;height:94px;border-radius:14px;background:#141312;overflow:hidden}
+.peek{position:absolute;right:0;top:0;width:90px;height:94px;overflow:hidden;background:#1b1a18}
+.peek~.peek{right:90px}
+.peek img{width:90px;height:135px;object-fit:cover}
+.veil{position:absolute;left:0;top:0;width:290px;height:94px;background:-webkit-linear-gradient(left,#141312 38%,rgba(20,19,18,.25));background:linear-gradient(to right,#141312 38%,rgba(20,19,18,.25))}
+.years .label{position:absolute;left:22px;top:12px;font-family:'Outfit';font-size:29px;line-height:38px;max-width:256px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.years .count{position:absolute;left:22px;top:52px;font-size:20px;line-height:26px;color:#a8a195}
+.more .h{top:10px;font-size:22px;color:#8d877c}
+.more .strip{top:54px;height:54px}
+.more.untitled .strip{top:0}
+.more .area{position:absolute;top:5px;width:340px;height:44px;padding:0 64px 0 18px;border-radius:10px;font-size:22px;line-height:44px;color:#a8a195}
+.more .area .label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.more .area .count{position:absolute;right:16px;top:0;font-size:18px;color:#6f6a61}
+.more .area.on{color:#ece7df}
+
+#wBack{position:absolute;right:0;top:0;width:1100px;height:420px;overflow:hidden}
+#wBack img{width:1100px;height:619px;object-fit:cover;opacity:.55}
+#wShade{position:absolute;right:0;top:0;width:1102px;height:421px;background:-webkit-linear-gradient(left,#000,rgba(0,0,0,0) 65%),-webkit-linear-gradient(bottom,#000,rgba(0,0,0,0) 60%);background:linear-gradient(to right,#000,rgba(0,0,0,0) 65%),linear-gradient(to top,#000,rgba(0,0,0,0) 60%)}
+#wTitle{position:absolute;left:90px;top:44px;width:1240px;font-family:'Outfit';font-weight:300;font-size:56px;line-height:70px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#wFacts{position:absolute;left:90px;top:120px;width:1240px;font-size:25px;line-height:36px;color:#a8a195;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#wPlot{position:absolute;left:90px;top:168px;width:1160px;font-size:25px;line-height:37px;height:111px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+#wLine{position:absolute;left:90px;top:310px;width:1740px;height:40px;line-height:40px;white-space:nowrap}
+#wName{display:inline-block;font-weight:600;font-size:28px}
+#wCount{display:inline-block;margin-left:16px;font-size:22px;color:#a8a195}
+#wNext{position:absolute;right:0;top:0;font-size:22px;color:#a8a195}
+#wallWrap{position:absolute;left:0;top:364px;width:1920px;height:640px;overflow:hidden}
+#wallTiles{position:absolute;left:90px;top:8px;-webkit-transition:-webkit-transform .18s ease-out;transition:transform .18s ease-out}
+#wallTiles .film{width:200px;height:300px}
+#wallTiles .film .from{font-size:20px}
+.searching #wTitle{top:144px;font-size:40px;line-height:52px}
+.searching #wFacts{top:198px}
+.searching #wPlot{top:238px;height:74px;-webkit-line-clamp:2}
+.searching #wLine{top:322px}
 #menu{position:absolute;left:0;top:0;width:640px;height:1080px;background:#121110;padding:64px 0 0 60px;display:none}
 #menu.show{display:block}
 #menu h3{font-family:'Outfit';font-weight:300;font-size:44px;margin:0 0 26px 30px}
 #menuList{position:relative;height:880px;overflow:hidden}
 .mi{height:68px;line-height:68px;padding:0 30px;margin-right:40px;border-radius:12px;font-size:27px;color:#c9c3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mi.on{background:#ece7df;color:#141210}
-#query{position:absolute;left:90px;top:60px;width:900px;height:84px;padding:0 30px;border:0;border-radius:14px;background:#24221f;color:#ece7df;font-family:'Manrope';font-size:34px;outline:none}
+#query{position:absolute;left:90px;top:44px;width:900px;height:84px;padding:0 30px;border:0;border-radius:14px;background:#24221f;color:#ece7df;font-family:'Manrope';font-size:34px;outline:none}
 #query:focus{box-shadow:0 0 0 4px #ece7df}
 
 #back{position:absolute;left:0;top:0;width:1920px;height:1080px;background-size:cover;background-position:center 20%;opacity:.3}
@@ -111,10 +150,19 @@ body{font-family:'Manrope',sans-serif;color:#ece7df;-webkit-font-smoothing:antia
 <body>
 <div id="stage">
   <div id="browse" class="layer">
-    <div id="head"><div id="title"></div><div id="sub"></div></div>
+    <div id="home">
+      <div id="head"><div id="title"></div><div id="sub"></div></div>
+      <div id="find" data-t="home.films.searchEverywhere">Search all categories</div>
+      <div id="rowsWrap"><div id="rows"></div></div>
+    </div>
+    <div id="wall" style="display:none">
+      <div id="wBack"></div><div id="wShade"></div>
+      <div id="wTitle"></div><div id="wFacts"></div><div id="wPlot"></div>
+      <div id="wLine"><div id="wName"></div><div id="wCount"></div><div id="wNext"></div></div>
+      <div id="wallWrap"><div id="wallTiles"></div></div>
+    </div>
     <input id="query" type="text" autocomplete="off" style="display:none">
-    <div id="rowsWrap"><div id="rows"></div></div>
-    <div id="hints" class="hints"><span><i style="background:#3f9d57"></i><span id="hCats" style="margin:0" data-t="home.films.categories">Categories</span></span><span><i style="background:#d9b13b"></i><span style="margin:0" data-t="home.films.favouriteKey">Favourite</span></span><span><i style="background:#3f78d8"></i><span id="hSearch" style="margin:0" data-t="home.films.search">Search</span></span></div>
+    <div id="hints" class="hints"><span id="hSort"><i style="background:#cf4a45"></i><span style="margin:0" data-t="home.films.sort">Sort</span></span><span><i style="background:#3f9d57"></i><span id="hCats" style="margin:0" data-t="home.films.categories">Categories</span></span><span><i style="background:#d9b13b"></i><span style="margin:0" data-t="home.films.favouriteKey">Favourite</span></span><span><i style="background:#3f78d8"></i><span id="hSearch" style="margin:0" data-t="home.films.search">Search</span></span></div>
     <div id="menu"><h3 data-t="home.films.categories">Categories</h3><div id="menuList"></div></div>
   </div>
   <div id="backing"><div id="back"></div><div id="shade"></div></div>

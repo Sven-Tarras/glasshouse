@@ -1,6 +1,6 @@
 /*
- * vod.js - the film page (vod.html): an Xtream account's films in rows of
- * posters, a page for each film, and its player; with ?kind=series its
+ * vod.js - the film page (vod.html): an Xtream account's films by
+ * category, each a wall of posters, a page for each film, and its player; with ?kind=series its
  * series, each with its seasons and episodes. Opened in the Glasshouse IPTV
  * app by /api/iptv/vod/open; lib/iptv-vod serves them a page at a time, so
  * only what is near the focus is ever asked for or drawn.
@@ -13,11 +13,13 @@
 (function () {
   var KEY = { left: 37, up: 38, right: 39, down: 40, ok: 13, back: 461, esc: 27, red: 403, green: 404, yellow: 405, blue: 406,
     chUp: 33, chDown: 34, play: 415, pause: 19, stop: 413, forward: 417, rewind: 412 };
-  var ROW_H = 430, FILM_W = 244, ACROSS = 7;
-  var SEARCH_COLUMNS = 7;
+  // The first page (vod.html): a poster's width with its gap, those across, the heights of its lines and of their view.
+  var FILM_W = 180, ACROSS = 9, POSTERS_H = 322, YEARS_H = 112, MORE_H = 54, TITLE_H = 54, ROWS_VIEW = 822;
+  var YEARS_ACROSS = 5, MORE_ACROSS = 5;
+  var COLUMNS = 8, WALL_W = 220, WALL_H = 320;
+  // How long the focus rests on a film before its description is asked for, and how many are kept.
+  var ABOUT_MS = 450, ABOUTS_KEPT = 60;
   var BEAT_MS = 5000, FRONT_WAIT_MS = 10000;
-  // Rows a channel key moves past, among a provider's hundred categories.
-  var ROW_JUMP = 5;
   var OSD_MS = 4000, SAVE_MS = 30000, START_MS = 30000;
   // A press of Left or Right; held, the steps grow.
   var SEEK_STEPS = [10, 10, 30, 30, 60, 60, 120, 300], SEEK_SETTLE_MS = 700, SEEK_AGAIN_MS = 900;
@@ -32,18 +34,19 @@
     noAccount: t('home.series.noAccount', 'Series come from an Xtream account. Add one on the dashboard’s IPTV tab first.'),
     off: t('home.series.off', 'The provider’s series have not been read yet.'), load: t('home.series.load', 'Load series'),
     loading: t('home.series.loading', 'Reading the provider’s series. This can take a few minutes the first time.'),
-    nothing: t('home.series.nothing', 'No series by that name.')
+    nothing: t('home.series.nothing', 'No series by that name.'), searchAll: t('home.series.searchAll', 'Searches every category for a series’ name')
   } : {
     title: t('home.films.title', 'Films'), other: t('home.films.other', 'Other films'),
     noAccount: t('home.films.noAccount', 'Films come from an Xtream account. Add one on the dashboard’s IPTV tab first.'),
     off: t('home.films.off', 'The provider’s films have not been read yet.'), load: t('home.films.load', 'Load films'),
     loading: t('home.films.loading', 'Reading the provider’s films. This can take a few minutes the first time.'),
-    nothing: t('home.films.nothing', 'No film by that name.')
+    nothing: t('home.films.nothing', 'No film by that name.'), searchAll: t('home.films.searchAll', 'Searches every category for a film’s name')
   };
 
-  // at: the row in focus, the one to return to from a search (browse), and whether "Continue watching" is out of date (stale).
-  var overview = null, rows = [], at = /** @type {any} */ ({ row: 0 }), view = '';
-  var search = null, menu = null, detail = null, play = null, series = null, following = null;
+  // at: the line in focus, or the search above them (onSearch), their height, and whether "Continue watching" is out of date (stale).
+  var overview = null, rows = /** @type {any[]} */ ([]), at = /** @type {any} */ ({ row: 0, height: 0 }), view = '';
+  // names: the categories' by playlist and id. wall: the category or the search open, if any.
+  var names = {}, wall = /** @type {any} */ (null), menu = null, detail = null, play = null, series = null, following = null;
 
   function $(id) { return /** @type {any} */ (document.getElementById(id)); }
   function el(cls, text) {
@@ -89,15 +92,57 @@
     show('message');
   }
 
-  // ---------------------------------------------------------------- rows
+  // ---------------------------------------------------------------- the first page
 
   /*
-   * A row: { title, count, pl, cat, items, pages, more, loading, col }. A
-   * category's films come a page at a time as the focus nears the end.
+   * The first page's lines, top to bottom (rows):
+   *   - of posters: { title, pl, cat, items, pages, more, loading, col }, read a
+   *     page at a time as the focus nears the end;
+   *   - of categories: { areas: [category], col, kind: 'years' or 'more' }. A
+   *     provider's categories told apart only by a year ("Ultra HD - 2026",
+   *     "Ultra HD - 2025") share a line, the others follow as a small list.
+   * A category is a line of posters itself, which the wall shows.
    */
   function categoryRow(c) {
-    return { title: c.name || SAY.other, count: c.count, pl: c.pl, cat: c.id, items: [], pages: 0, more: true, loading: false, col: 0 };
+    return { title: areaName(c.name) || SAY.other, count: c.count, pl: c.pl, cat: c.id, items: [], pages: 0, more: true, loading: false, col: 0 };
   }
+  var YEAR = /[\s\-–(\[]*\b((?:19|20)\d\d)\b[)\]]*\s*$/;
+  // "Alle Filme (2026)" as "Alle Filme 2026", and without "- Collection"; some panels escape "&".
+  function areaName(name) {
+    var n = String(name || '').replace(/&amp;/g, '&').replace(/\s+-\s+collection\s*$/i, ''), m = YEAR.exec(n);
+    return m && m.index > 0 ? n.slice(0, m.index) + ' ' + m[1] : n;
+  }
+  function familyOf(c) {
+    var m = YEAR.exec(c.title);
+    return m && m.index > 0 ? { name: c.title.slice(0, m.index), year: m[1] } : { name: c.title, year: '' };
+  }
+  function areaLines(areas) {
+    var years = {}, families = [], rest = [];
+    areas.forEach(function (c) { var f = familyOf(c), k = c.pl + '/' + f.name; if (f.year) years[k] = (years[k] || 0) + 1; });
+    areas.forEach(function (c) {
+      var f = familyOf(c), k = c.pl + '/' + f.name, line;
+      c.label = c.title;
+      if (!(years[k] > 1)) return rest.push(c);
+      line = families.filter(function (x) { return x.key === k; })[0];
+      if (!line) families.push(line = { key: k, title: f.name, cat: 'years', kind: 'years', areas: [], col: 0 });
+      c.label = f.year || t('home.films.allYears', 'All years');
+      line.areas.push(c);
+    });
+    // Without a line of years, a handful of categories get the large tiles.
+    var large = !families.length && rest.length <= YEARS_ACROSS * 2;
+    for (var i = 0; i < rest.length; i += MORE_ACROSS) {
+      families.push({ key: 'more' + i, title: i ? '' : families.length ? t('home.films.moreCategories', 'More categories') : t('home.films.categories', 'Categories'),
+        cat: 'more', kind: large ? 'years' : 'more', areas: rest.slice(i, i + MORE_ACROSS), col: 0 });
+    }
+    return families;
+  }
+  function areas() {
+    var out = [];
+    rows.forEach(function (r) { out = out.concat(r.areas || []); });
+    return out;
+  }
+  // The name of the category a film is from, as its tile names it.
+  function areaOf(f) { return names[f.pl + '/' + f.c] || ''; }
 
   function loadOverview(keep) {
     ask('', '&tiles=1', function (r) {
@@ -105,8 +150,8 @@
         if (!rows.length) message(t('home.films.noAnswer', 'Glasshouse does not answer.'), t('home.films.again', 'Try again'), function () { loadOverview(); });
         return;
       }
-      // Back on the rows after a film: not under a search, a film or the categories opened since, which it would close.
-      if (keep && (view !== 'browse' || search || menu)) { at.stale = true; return; }
+      // Back on the rows after a film: not under a wall, a film or the categories opened since, which it would close.
+      if (keep && (view !== 'browse' || wall || menu)) { at.stale = true; return; }
       if (keep && r.state !== 'ready') return;
       overview = r;
       if (r.state === 'none') return message(SAY.noAccount);
@@ -128,7 +173,9 @@
   function buildRows(keep) {
     var old = {}, had = keep && rows[at.row] ? rows[at.row] : null;
     rows.forEach(function (r) { old[r.pl + '/' + r.cat] = r; });
+    areas().forEach(function (r) { old[r.pl + '/' + r.cat] = r; });
     rows = [];
+    names = {};
     if (overview.continuing && overview.continuing.length) {
       rows.push({ title: t('home.films.continue', 'Continue watching'), cat: 'continue', items: overview.continuing, more: false, col: 0 });
     }
@@ -144,29 +191,42 @@
     } else (overview.playlists || []).forEach(function (pl) {
       rows.push(keep && old[pl + '/new'] || { title: t('home.films.new', 'Recently added'), pl: pl, cat: 'new', items: [], pages: 0, more: true, loading: false, col: 0 });
     });
-    overview.categories.forEach(function (c) { rows.push(keep && old[c.pl + '/' + c.id] || categoryRow(c)); });
+    rows = rows.concat(areaLines(overview.categories.map(function (c) {
+      var r = keep && old[c.pl + '/' + c.id] || categoryRow(c);
+      names[c.pl + '/' + c.id] = r.title;
+      return r;
+    })));
+    var top = 0;
+    rows.forEach(function (r) {
+      r.top = top;
+      top += !r.areas ? POSTERS_H : r.kind === 'years' ? YEARS_H : MORE_H + (r.title ? TITLE_H : 0);
+    });
+    at.height = top;
     at.row = 0;
+    at.onSearch = false;
     // The row in focus stays so, also where a row before it came or went.
     rows.forEach(function (/** @type {any} */ r, i) {
-      if (!had || r.cat !== had.cat || r.pl !== had.pl) return;
+      if (!had || r.cat !== had.cat || r.pl !== had.pl || r.key !== had.key) return;
       at.row = i;
-      r.col = Math.max(0, Math.min(had.col, r.items.length - 1));
+      r.col = Math.max(0, Math.min(had.col, (r.areas || r.items).length - 1));
     });
-    search = null;
+    wall = null;
+    forgetDrawn();
     showBrowse();
   }
 
   function showBrowse() {
     show('browse');
-    $('query').style.display = search ? '' : 'none';
-    $('head').style.display = search ? 'none' : '';
-    $('hints').style.display = search ? 'none' : '';
-    renderRows();
+    $('home').style.display = wall ? 'none' : '';
+    $('wall').style.display = wall ? '' : 'none';
+    $('query').style.display = wall && wall.search ? '' : 'none';
+    $('hSort').style.display = wall && !wall.search ? '' : 'none';
+    $('hints').style.display = wall && wall.search ? 'none' : '';
+    if (wall) renderWall();
+    else renderRows();
   }
 
-  function list() { return search ? search.rows : rows; }
-
-  function need(r) {
+  function need(r, then) {
     if (!r || !r.more || r.loading) return;
     r.loading = true;
     ask('/page', '&pl=' + encodeURIComponent(r.pl) + '&cat=' + encodeURIComponent(r.cat) + '&page=' + r.pages, function (d) {
@@ -176,23 +236,21 @@
       if (!items.length || r.cat === 'new' || r.cat === 'first') r.more = false;
       r.items = r.items.concat(items);
       if (r.count && r.items.length >= r.count) r.more = false;
-      if (view === 'browse') renderRows();
+      if (then) return then();
+      if (view === 'browse') { if (wall) renderWall(); else renderRows(); }
     });
   }
 
   // An episode's number, "S2 E5" in English.
   function numberOf(ep) { return t('home.series.number', 'S{s} E{e}', { s: ep.s, e: ep.e }); }
 
-  function filmTile(f, on) {
-    var d = el('film' + (on ? ' on' : ''));
+  // from: the category it is from, named on the poster where films of several stand together.
+  function filmTile(f, from) {
+    var d = el('film');
     d.appendChild(el('name', f.n));
-    if (f.p) {
-      var img = document.createElement('img');
-      // A poster gone from its server leaves the name under it.
-      img.onerror = function () { if (img.parentNode) img.parentNode.removeChild(img); };
-      img.src = f.p;
-      d.appendChild(img);
-    }
+    // A poster gone from its server leaves the name under it.
+    picture(d, f.p);
+    if (from) d.appendChild(el('from', from));
     if (f.fav) d.appendChild(el('fav', '★'));
     if (f.ep) d.appendChild(el('ep', numberOf(f.ep)));
     if (f.pos && f.dur) {
@@ -203,35 +261,48 @@
     } else if (f.seen) d.appendChild(el('seen', '✓'));
     return d;
   }
+  // What a drawn tile shows: it is drawn anew once this changes.
+  function tileKey(j, f) {
+    return j + '/' + f.pl + '/' + f.id + '/' + (f.pos || 0) + (f.seen ? 's' : '') + (f.ep ? 'e' + f.ep.id : '') + (f.fav ? 'f' : '');
+  }
+  // Draws into box what want holds ({ key: a function making the tile }) and takes out the rest; tiles that stay are not redrawn.
+  function keepTiles(box, tiles, want) {
+    Object.keys(want).forEach(function (k) { if (!tiles[k]) box.appendChild(tiles[k] = want[k]()); });
+    Object.keys(tiles).forEach(function (k) {
+      if (want[k]) return;
+      box.removeChild(tiles[k]);
+      delete tiles[k];
+    });
+  }
 
-  // The tiles drawn, by film and place, so that a move redraws none that stay.
   var drawn = {};
   function renderRows() {
-    var all = list(), box = $('rows'), keep = {}, first = at.row;
-    if (!all.length) at.row = 0;
-    for (var i = Math.max(0, first - 1); i < Math.min(all.length, first + 3); i++) {
-      var r = all[i], key = (search ? 's' + search.gen : 'r') + i + '/' + (r.pl || '') + '/' + r.cat, d = drawn[key];
+    var box = $('rows'), keep = {};
+    var from = Math.min(rows[at.row] ? rows[at.row].top : 0, Math.max(0, at.height - ROWS_VIEW));
+    rows.forEach(function (r, i) {
+      if (r.top > from + ROWS_VIEW + 200 || r.top < from - POSTERS_H) return;
+      var key = i + '/' + (r.pl || '') + '/' + r.cat, d = drawn[key];
       if (!d) {
-        var node = el('row'), h = document.createElement('h2'), strip = el('strip');
-        h.textContent = r.title || '';
-        if (r.count) { var b = document.createElement('b'); b.textContent = String(r.count); h.appendChild(b); }
-        node.appendChild(h);
+        var node = el('row'), strip = el('strip');
+        node.appendChild(el('h', r.title || ''));
         node.appendChild(strip);
-        node.style.top = i * ROW_H + 'px';
+        node.style.top = r.top + 'px';
         box.appendChild(node);
-        d = drawn[key] = { node: node, strip: strip, films: {} };
+        d = drawn[key] = { node: node, strip: strip, tiles: {} };
       }
       keep[key] = true;
+      d.node.className = 'row' + (r.areas ? ' ' + r.kind + (r.title ? '' : ' untitled') : '') + (i === at.row && !at.onSearch ? ' on' : '');
+      if (r.areas) return drawAreas(d, r, i);
       if (!r.items.length) need(r);
       drawStrip(d, r, i);
-    }
+    });
     Object.keys(drawn).forEach(function (k) {
       if (keep[k]) return;
       box.removeChild(drawn[k].node);
       delete drawn[k];
     });
-    var shift = 'translateY(' + -at.row * ROW_H + 'px)';
-    box.style.webkitTransform = box.style.transform = shift;
+    box.style.webkitTransform = box.style.transform = 'translateY(' + -from + 'px)';
+    $('find').className = at.onSearch ? 'on' : '';
     renderHead();
   }
   function forgetDrawn() {
@@ -240,41 +311,67 @@
   }
 
   function drawStrip(d, r, i) {
-    var on = i === at.row, left = Math.max(0, Math.min(r.col - 2, r.items.length - ACROSS)), keep = {};
-    d.node.className = 'row' + (on ? ' on' : '');
-    for (var j = Math.max(0, left - 2); j < Math.min(r.items.length, left + ACROSS + 3); j++) {
-      var f = r.items[j], key = j + '/' + f.id + '/' + (f.pos || 0) + (f.seen ? 's' : '') + (f.ep ? 'e' + f.ep.id : '') + (f.fav ? 'f' : ''), tile = d.films[key];
-      if (!tile) {
-        tile = d.films[key] = filmTile(f, false);
+    var on = i === at.row && !at.onSearch, left = Math.max(0, Math.min(r.col - 2, r.items.length - ACROSS)), want = {}, focus = '';
+    r.items.slice(0, left + ACROSS + 3).forEach(function (f, j) {
+      if (j < left - 2) return;
+      var key = tileKey(j, f);
+      if (on && j === r.col) focus = key;
+      want[key] = function () {
+        var tile = filmTile(f, areaOf(f));
         tile.style.left = j * FILM_W + 'px';
-        point(tile, i, j);
-        d.strip.appendChild(tile);
-      }
-      tile.className = 'film' + (on && j === r.col ? ' on' : '');
-      keep[key] = true;
-    }
-    Object.keys(d.films).forEach(function (k) {
-      if (keep[k]) return;
-      d.strip.removeChild(d.films[k]);
-      delete d.films[k];
+        point(tile, i, j, openFilm);
+        return tile;
+      };
     });
+    keepTiles(d.strip, d.tiles, want);
+    Object.keys(d.tiles).forEach(function (k) { d.tiles[k].className = 'film' + (k === focus ? ' on' : ''); });
     d.strip.style.webkitTransform = d.strip.style.transform = 'translateX(' + -left * FILM_W + 'px)';
     if (r.items.length && r.col > r.items.length - ACROSS * 2) need(r);
   }
 
-  // The Magic Remote's pointer: over a film focuses it, a click opens it.
-  function point(tile, i, j) {
-    tile.onclick = function () { if (menu) return; at.row = i; list()[i].col = j; renderRows(); openFilm(); };
+  function areaLeft(r, j) { return r.kind === 'years' ? 220 + j * 306 : j * 350; }
+  function drawAreas(d, r, i) {
+    // More years than the line holds: those around the focus.
+    var left = r.kind === 'years' ? Math.max(0, Math.min(r.col - 2, r.areas.length - YEARS_ACROSS)) : 0, want = {};
+    r.areas.forEach(function (c, j) {
+      if (j < left || j >= left + (r.kind === 'years' ? YEARS_ACROSS : MORE_ACROSS)) return;
+      // Two posters of each, once its films are read.
+      if (r.kind === 'years' && !c.items.length) need(c);
+      want[j + '/' + left + '/' + (c.items.length ? 1 : 0)] = function () {
+        var a = el('area');
+        if (r.kind === 'years') {
+          c.items.slice(0, 2).forEach(function (f) { var p = el('peek'); picture(p, f.p); a.appendChild(p); });
+          a.appendChild(el('veil'));
+        }
+        a.appendChild(el('label', c.label));
+        a.appendChild(el('count', r.kind === 'years' ? countText(c.count) : String(c.count)));
+        a.style.left = areaLeft(r, j - left) + 'px';
+        point(a, i, j, openArea);
+        return a;
+      };
+    });
+    keepTiles(d.strip, d.tiles, want);
+    Object.keys(d.tiles).forEach(function (k) { d.tiles[k].className = 'area' + (i === at.row && !at.onSearch && parseInt(k, 10) === r.col ? ' on' : ''); });
+  }
+  function countText(n) { return SERIES ? t('home.series.count', '{n} series', { n: n }) : t('home.films.count', '{n} films', { n: n }); }
+
+  // The Magic Remote's pointer: over a tile focuses it, a click opens it.
+  function point(tile, i, j, open) {
+    tile.onclick = function () { if (menu) return; at.onSearch = false; at.row = i; rows[i].col = j; renderRows(); open(); };
     tile.onmousemove = function () {
-      var r = list()[i];
-      // Another row scrolls the page under the pointer, so only a click goes there.
+      var r = rows[i];
+      // Another row can scroll the page under the pointer, so only a click goes there.
       if (menu || i !== at.row || !r || r.col === j) return;
       r.col = j;
       renderRows();
     };
   }
 
-  function focused() { var r = list()[at.row]; return r && r.items[r.col] || null; }
+  function focused() {
+    if (wall) return wall.items[wall.at] || null;
+    var r = rows[at.row];
+    return r && r.items && !at.onSearch && r.items[r.col] || null;
+  }
 
   function factsOf(f, info) {
     var out = [];
@@ -299,50 +396,59 @@
   }
 
   function renderHead() {
-    var f = focused();
-    $('title').textContent = f ? f.n : SAY.title;
-    $('sub').textContent = f ? factsOf(f) : '';
+    var f = focused(), r = rows[at.row], area = !at.onSearch && r && r.areas && r.areas[r.col];
+    $('title').textContent = f ? f.n : area ? area.title : SAY.title;
+    $('sub').textContent = f ? factsOf(f) : area ? countText(area.count) : '';
   }
 
   function browseKey(k) {
-    var all = list(), r = all[at.row];
+    if (wall) return wallKey(k);
+    var r = rows[at.row], list = r && (r.areas || r.items);
     if (k === KEY.back || k === KEY.esc) {
-      if (search) {
-        search = null;
-        at.row = at.browse || 0;
-        forgetDrawn();
-        showBrowse();
-        return refreshStale();
-      }
-      if (at.row > 0) { at.row = 0; return renderRows(); }
+      if (at.row > 0 || at.onSearch) { at.row = 0; at.onSearch = false; return renderRows(); }
       return leave();
     }
     if (k === KEY.blue) return openSearch();
-    if (k === KEY.green && !search) return openMenu();
+    if (k === KEY.green) return openMenu();
     if (k === KEY.yellow) return toggleFavourite(focused());
+    if (at.onSearch) {
+      if (k === KEY.ok) return openSearch();
+      if (k === KEY.down) { at.onSearch = false; renderRows(); }
+      return;
+    }
     if (!r) return;
     if (k === KEY.left) {
       if (r.col > 0) r.col--;
-      else if (!search) return openMenu();
-    } else if (k === KEY.right) { if (r.col < r.items.length - 1) r.col++; }
-    else if (k === KEY.up) {
-      if (at.row > 0) at.row--;
-      else if (search) return $('query').focus();
-      keepColumn(r);
-    } else if (k === KEY.down) { if (at.row < all.length - 1) at.row++; keepColumn(r); }
-    else if (k === KEY.chUp) at.row = Math.max(0, at.row - ROW_JUMP);
-    else if (k === KEY.chDown) at.row = Math.min(all.length - 1, at.row + ROW_JUMP);
-    else if (k === KEY.ok || k === KEY.play) return openFilm();
+      else return openMenu();
+    } else if (k === KEY.right) { if (r.col < list.length - 1) r.col++; }
+    else if (k === KEY.up) { if (at.row > 0) goToLine(at.row - 1); else at.onSearch = true; }
+    else if (k === KEY.down) { if (at.row < rows.length - 1) goToLine(at.row + 1); }
+    else if (k === KEY.chUp) goToLine(0);
+    else if (k === KEY.chDown) goToLine(firstAreas());
+    else if (k === KEY.ok || k === KEY.play) return r.areas ? openArea() : openFilm();
     else return;
     renderRows();
   }
+  function firstAreas() {
+    for (var i = 0; i < rows.length; i++) if (rows[i].areas) return i;
+    return rows.length - 1;
+  }
+  // From one line of categories to another the focus goes to the one nearest above or below.
+  function goToLine(i) {
+    var was = rows[at.row], r = rows[i], best = 0;
+    at.row = i;
+    if (!was || was === r || !was.areas || !r.areas) return;
+    r.areas.forEach(function (c, j) { if (Math.abs(areaLeft(r, j) - areaLeft(was, was.col)) < Math.abs(areaLeft(r, best) - areaLeft(was, was.col))) best = j; });
+    r.col = best;
+  }
+
   // Yellow: a favourite, or no longer one; the rows are read again for its own.
   function toggleFavourite(f) {
     if (!f) return;
     var on = !f.fav;
     function mark(v) {
       eachCopy(f, function (x) { x.fav = v; });
-      if (view === 'browse') renderRows();
+      if (view === 'browse') { if (wall) renderWall(); else renderRows(); }
       else if (view === 'series' && series) renderSeries();
       else if (view === 'detail' && detail) showDetail(true);
     }
@@ -353,37 +459,209 @@
       if (view === 'browse') refreshStale();
     });
   }
-  // Search results are one grid: the column stays from row to row.
-  function keepColumn(before) {
-    var r = list()[at.row];
-    if (search && r) r.col = Math.min(before.col, r.items.length - 1);
+
+  // ---------------------------------------------------------------- the wall
+
+  /*
+   * wall: one category's films, or a search's, as a wall of posters under the
+   * film in focus: { row: the category, items, at, top: the first line in
+   * view, sort, search, gen, tiles }. A category is read a page at a time,
+   * newest first; in another order it is read to its end and sorted here.
+   */
+  function openArea(c) {
+    var r = rows[at.row];
+    c = c || r && r.areas && r.areas[r.col];
+    if (!c) return;
+    // Its tile is in focus again on the way back, wherever the wall was opened from.
+    rows.forEach(function (line, i) {
+      var j = (line.areas || []).indexOf(c);
+      if (j !== -1) { at.row = i; at.onSearch = false; line.col = j; }
+    });
+    openWall({ row: c, items: c.items, at: 0, top: 0, sort: 0 });
+  }
+  function openWall(w) {
+    clearWall();
+    wall = w;
+    wall.tiles = {};
+    showBrowse();
+  }
+  function clearWall() {
+    clearTimeout(aboutTimer);
+    $('wallTiles').textContent = '';
+    wall = null;
+  }
+  function closeWall() {
+    clearWall();
+    showBrowse();
+    refreshStale();
+  }
+
+  function sorts() {
+    return [t('home.films.sortNew', 'newest first'), t('home.films.sortRating', 'best rated first'), t('home.films.sortYear', 'by year'), t('home.films.sortName', 'A to Z')];
+  }
+  var SORT = [null,
+    function (a, b) { return (b.r || 0) - (a.r || 0); },
+    function (a, b) { return (b.y || 0) - (a.y || 0); },
+    function (a, b) { return a.n.localeCompare(b.n); }];
+  function changeSort() {
+    wall.sort = (wall.sort + 1) % SORT.length;
+    sortWall(wall);
+  }
+  function sortWall(w) {
+    var r = w.row;
+    if (wall !== w) return;
+    w.at = w.top = 0;
+    if (!SORT[w.sort]) w.items = r.items;
+    else if (!r.more) w.items = r.items.slice().sort(SORT[w.sort]);
+    else {
+      w.items = [];
+      // A page already on its way is waited for.
+      if (r.loading) setTimeout(function () { sortWall(w); }, 100);
+      else if (!w.reading) { w.reading = true; need(r, function () { w.reading = false; sortWall(w); }); }
+    }
+    renderWall();
+  }
+
+  function renderWall() {
+    var w = wall, want = {}, line = Math.floor(w.at / COLUMNS), typing = document.activeElement === $('query'), focus = '';
+    // The category's own list grows under it, and was replaced when the films came.
+    if (w.row && !w.sort) w.items = w.row.items;
+    if (line < w.top) w.top = line;
+    if (line > w.top + 1) w.top = line - 1;
+    if (w.row && !w.sort && w.at + COLUMNS * 5 > w.items.length) need(w.row);
+    w.items.slice(0, (w.top + 4) * COLUMNS).forEach(function (f, j) {
+      if (j < (w.top - 1) * COLUMNS) return;
+      var key = tileKey(j, f);
+      if (j === w.at && !typing) focus = key;
+      want[key] = function () {
+        var tile = filmTile(f, w.search ? areaOf(f) : '');
+        tile.style.left = j % COLUMNS * WALL_W + 'px';
+        tile.style.top = Math.floor(j / COLUMNS) * WALL_H + 'px';
+        tile.onclick = function () { if (menu) return; w.at = j; $('query').blur(); renderWall(); openFilm(); };
+        tile.onmousemove = function () {
+          // The line below the second is only partly in view: focusing it would scroll the wall under the pointer.
+          if (menu || w.at === j || Math.floor(j / COLUMNS) > w.top + 1 || Math.floor(j / COLUMNS) < w.top || document.activeElement === $('query')) return;
+          w.at = j;
+          renderWall();
+        };
+        return tile;
+      };
+    });
+    var box = $('wallTiles');
+    keepTiles(box, w.tiles, want);
+    Object.keys(w.tiles).forEach(function (k) { w.tiles[k].className = 'film' + (k === focus ? ' on' : ''); });
+    box.style.webkitTransform = box.style.transform = 'translateY(' + -w.top * WALL_H + 'px)';
+    $('wall').className = w.search ? 'searching' : '';
+    renderWallTitle();
+    renderAbout();
+  }
+  function renderWallTitle() {
+    var w = wall, all = areas(), next = w.row && all[all.indexOf(w.row) + 1];
+    $('wName').textContent = w.search ? w.note || '' : w.row.title;
+    $('wCount').textContent = w.search ? '' : countText(w.row.count) + ', ' + (w.sort && w.row.more ? t('home.films.sorting', 'sorting…') : sorts()[w.sort]);
+    $('wNext').textContent = next ? t('home.films.nextCategory', 'CH−  {name}', { name: next.title }) : '';
+  }
+
+  /*
+   * The film in focus, over the wall: what its tile knows at once, its
+   * description from the list where the provider puts one there. The rest is
+   * asked of the provider, once the focus has rested on it, as each film is a
+   * request of its own. Not while a search is typed: the server drops the
+   * older of two requests, so it would end the search.
+   */
+  var aboutTimer = null, abouts = {}, aboutKeys = [];
+  function renderAbout() {
+    var f = focused(), key = f && f.pl + '/' + f.id, info = key && abouts[key];
+    clearTimeout(aboutTimer);
+    $('wTitle').textContent = f ? f.n : '';
+    $('wFacts').textContent = f ? factsOf(f, info) : '';
+    $('wPlot').textContent = f ? info && info.plot || f.d || '' : '';
+    var src = info && info.backdrop || '';
+    if ($('wBack').src !== src) {
+      $('wBack').src = src;
+      $('wBack').textContent = '';
+      picture($('wBack'), src);
+    }
+    if (!f || info || document.activeElement === $('query') || (SERIES && f.d)) return;
+    aboutTimer = setTimeout(function () {
+      if (view !== 'browse' || !wall || focused() !== f) return;
+      ask(SERIES ? '/episodes' : '/info', '&pl=' + encodeURIComponent(f.pl) + '&id=' + encodeURIComponent(f.id), function (r) {
+        if (!r || !r.ok) return;
+        if (!abouts[key]) aboutKeys.push(key);
+        abouts[key] = r.info || {};
+        if (aboutKeys.length > ABOUTS_KEPT) delete abouts[aboutKeys.shift()];
+        if (view === 'browse' && wall && focused() === f) renderAbout();
+      });
+    }, ABOUT_MS);
+  }
+
+  // Held, Up and Down move on by more lines at a time: a category can have hundreds.
+  var held = { key: 0, at: 0, times: 0 };
+  function heldLines(k) {
+    var now = Date.now();
+    held.times = held.key === k && now - held.at < 250 ? held.times + 1 : 0;
+    held.key = k;
+    held.at = now;
+    return held.times > 25 ? 5 : held.times > 10 ? 2 : 1;
+  }
+  function wallKey(k) {
+    var w = wall, last = w.items.length - 1, all, i;
+    if (k === KEY.back || k === KEY.esc) return closeWall();
+    if (k === KEY.blue) return openSearch();
+    if (k === KEY.yellow) return toggleFavourite(focused());
+    if (!w.search) {
+      if (k === KEY.green) return openMenu();
+      if (k === KEY.red) return changeSort();
+      if (k === KEY.chUp || k === KEY.chDown) {
+        all = areas();
+        i = all.indexOf(w.row) + (k === KEY.chDown ? 1 : -1);
+        if (all[i]) openArea(all[i]);
+        return;
+      }
+    }
+    if (k === KEY.left) {
+      if (w.at % COLUMNS) w.at--;
+      else if (!w.search) return openMenu();
+    } else if (k === KEY.right) { if (w.at % COLUMNS < COLUMNS - 1 && w.at < last) w.at++; }
+    else if (k === KEY.up) {
+      if (w.at < COLUMNS) { if (w.search) { $('query').focus(); renderWall(); } return; }
+      w.at = Math.max(w.at % COLUMNS, w.at - COLUMNS * heldLines(k));
+    } else if (k === KEY.down) {
+      // To the last line from the one above it, also where that is shorter.
+      if (Math.floor(w.at / COLUMNS) < Math.floor(last / COLUMNS)) w.at = Math.min(last, w.at + COLUMNS * heldLines(k));
+    } else if (k === KEY.ok || k === KEY.play) return openFilm();
+    else return;
+    renderWall();
   }
 
   // ---------------------------------------------------------------- categories
 
   function openMenu() {
-    if (!rows.length) return;
-    menu = { at: at.row };
+    var all = areas();
+    if (!all.length) return;
+    var r = rows[at.row];
+    menu = { at: Math.max(0, all.indexOf(wall ? wall.row : r.areas && r.areas[r.col])) };
     $('menu').className = 'show';
     renderMenu();
   }
   function closeMenu() { menu = null; $('menu').className = ''; }
   function renderMenu() {
-    var box = $('menuList'), top = Math.max(0, Math.min(menu.at - 5, rows.length - 12));
+    var box = $('menuList'), all = areas(), top = Math.max(0, Math.min(menu.at - 5, all.length - 12));
     box.textContent = '';
-    rows.slice(top, top + 12).forEach(function (r, n) {
+    all.slice(top, top + 12).forEach(function (r, n) {
       var d = el('mi' + (top + n === menu.at ? ' on' : ''), r.title);
-      d.onclick = function () { pickRow(top + n); };
+      d.onclick = function () { pickArea(top + n); };
       box.appendChild(d);
     });
   }
-  function pickRow(i) { at.row = i; closeMenu(); renderRows(); }
+  function pickArea(i) { var c = areas()[i]; closeMenu(); openArea(c); }
   function menuKey(k) {
+    var last = areas().length - 1;
     if (k === KEY.up) menu.at = Math.max(0, menu.at - 1);
-    else if (k === KEY.down) menu.at = Math.min(rows.length - 1, menu.at + 1);
+    else if (k === KEY.down) menu.at = Math.min(last, menu.at + 1);
     else if (k === KEY.chUp) menu.at = Math.max(0, menu.at - 10);
-    else if (k === KEY.chDown) menu.at = Math.min(rows.length - 1, menu.at + 10);
-    else if (k === KEY.ok) return pickRow(menu.at);
+    else if (k === KEY.chDown) menu.at = Math.min(last, menu.at + 10);
+    else if (k === KEY.ok) return pickArea(menu.at);
     else if (k === KEY.right || k === KEY.green || k === KEY.esc || k === KEY.back) return closeMenu();
     else return;
     renderMenu();
@@ -391,41 +669,37 @@
 
   // ---------------------------------------------------------------- search
 
+  // Over every category shown: each film found names the one it is from.
   var searchGen = 0, searchTimer = null;
   function openSearch() {
-    var q = $('query');
-    if (!search) {
-      at.browse = at.row;
-      search = { gen: ++searchGen, rows: [] };
-      at.row = 0;
-      q.value = '';
-      forgetDrawn();
-      showBrowse();
+    if (!wall || !wall.search) {
+      $('query').value = '';
+      openWall({ search: true, gen: ++searchGen, items: [], at: 0, top: 0, sort: 0, note: SAY.searchAll });
     }
-    q.focus();
+    $('query').focus();
+    renderWall();
   }
   function runSearch() {
-    var q = $('query').value.replace(/^\s+|\s+$/g, ''), gen, films = [], left;
-    if (!search || q.length < 2) return;
-    gen = search.gen = ++searchGen;
+    var q = $('query').value.replace(/^\s+|\s+$/g, ''), w = wall, gen, films = [], total = 0, left;
+    if (!w || !w.search || q.length < 2) return;
+    clearTimeout(aboutTimer);
+    gen = w.gen = ++searchGen;
     left = overview.playlists.slice();
     (function next() {
       var pl = left.shift();
       if (!pl) return done();
       ask('/search', '&pl=' + encodeURIComponent(pl) + '&q=' + encodeURIComponent(q), function (r) {
-        if (!search || search.gen !== gen) return;
+        if (wall !== w || w.gen !== gen) return;
         films = films.concat(r && r.ok && r.items || []);
+        total += r && r.ok && r.total || 0;
         next();
       });
     })();
     function done() {
-      search.rows = [];
-      for (var i = 0; i < films.length; i += SEARCH_COLUMNS) {
-        search.rows.push({ title: i ? '' : t('home.films.found', 'Results'), cat: 'q' + i, items: films.slice(i, i + SEARCH_COLUMNS), more: false, col: 0 });
-      }
-      if (!films.length) search.rows.push({ title: SAY.nothing, cat: 'q', items: [], more: false, col: 0 });
-      at.row = 0;
-      if (view === 'browse') { forgetDrawn(); renderRows(); }
+      w.items = films;
+      w.at = w.top = 0;
+      w.note = !films.length ? SAY.nothing : total > films.length ? t('home.films.firstOf', 'The first {n} of {total}', { n: films.length, total: total }) : countText(total);
+      if (view === 'browse') renderWall();
     }
   }
   function queryKey(ev, k) {
@@ -433,9 +707,11 @@
       clearTimeout(searchTimer);
       if (k === KEY.ok) runSearch();
       $('query').blur();
+      renderWall();
     } else if (k === KEY.back || k === KEY.esc) {
       $('query').blur();
-      if (!search.rows.length) browseKey(KEY.back);
+      if (!wall.items.length) closeWall();
+      else renderWall();
     } else return;
     ev.preventDefault();
   }
@@ -519,15 +795,15 @@
   }
   // A film watched or taken off: "Continue watching" as it is now.
   function refreshStale() {
-    if (!at.stale || search) return;
+    if (!at.stale || wall) return;
     at.stale = false;
     loadOverview(true);
   }
   // The same film in every row it is drawn in.
   function eachCopy(f, fn) {
     fn(f);
-    rows.concat(search ? search.rows : []).forEach(function (r) {
-      r.items.forEach(function (x) { if (x !== f && x.id === f.id && x.pl === f.pl) fn(x); });
+    rows.concat(areas(), wall ? [wall] : []).forEach(function (r) {
+      (r.items || []).forEach(function (x) { if (x !== f && x.id === f.id && x.pl === f.pl) fn(x); });
     });
   }
 
@@ -1014,7 +1290,7 @@
 
   document.addEventListener('keydown', function (ev) {
     var k = ev.keyCode;
-    if (view === 'browse' && search && document.activeElement === $('query')) return queryKey(ev, k);
+    if (view === 'browse' && wall && wall.search && document.activeElement === $('query')) return queryKey(ev, k);
     if (menu) menuKey(k);
     else if (view === 'browse') browseKey(k);
     else if (view === 'detail') detailKey(k);
@@ -1026,6 +1302,7 @@
     }
     ev.preventDefault();
   });
+  $('find').onclick = function () { if (!menu) openSearch(); };
   $('query').addEventListener('input', function () {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(runSearch, 600);
@@ -1088,5 +1365,5 @@
   if (/** @type {any} */ (window).TVWebPointer.kept()) /** @type {any} */ (window).TVWebPointer.set(true);
   beat();
   loadOverview();
-  /** @type {any} */ (window).TVWebFilms = { state: function () { return { view: view, row: at.row, rows: list(), search: !!search, menu: menu, play: play, series: series, following: following }; } };
+  /** @type {any} */ (window).TVWebFilms = { state: function () { return { view: view, row: at.row, onSearch: !!at.onSearch, rows: rows, wall: wall, menu: menu, play: play, series: series, following: following }; } };
 })();

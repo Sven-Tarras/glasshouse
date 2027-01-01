@@ -16,8 +16,8 @@
  *   - seriesinfo: one series' description, seasons and episodes.
  *
  * A film: { id, n: name, c: category, x: file extension, y: year, r: rating
- * of 10, p: poster, t: quality marks, a: when added (s) }, each but the first
- * four only where known. A series is the same without x, its a when it last
+ * of 10, p: poster, t: quality marks, a: when added (s), d: the start of its
+ * description }, each but the first four only where known. A series is the same without x, its a when it last
  * changed.
  *
  * Strict ES5: runs on node 0.12.
@@ -33,9 +33,12 @@ var NEW_KEEP = 400;
 // More new ids than this share at once is a provider numbering its list anew, not new series.
 var RENUMBERED_SHARE = 0.25;
 // Of this version's index.json: an older list is read again (lib/iptv).
-var VERSION = 2;
+var VERSION = 3;
 var CATEGORIES_MAX = 2000;
 var SEARCH_MAX = 96;
+// A description's characters, and bytes, in the lists, so that a page, a search's answer and the newest 400 stay within their limits.
+var PLOT_MAX = 250;
+var PLOT_BYTES = 300;
 var INDEX_BYTES = 512 * 1024;
 var PAGE_BYTES = 96 * 1024;
 var NEW_BYTES = 384 * 1024;
@@ -115,6 +118,9 @@ function itemOf(s, idField) {
   var poster = posterUrl(s.stream_icon || s.cover);
   if (poster) film.p = poster;
   if (t.tags.length) film.t = t.tags;
+  var plot = text(s.plot, PLOT_MAX);
+  while (Buffer.byteLength(plot, 'utf8') > PLOT_BYTES) plot = plot.slice(0, plot.length - 10);
+  if (plot) film.d = plot;
   return film;
 }
 

@@ -63,7 +63,7 @@ var provider = http.createServer(function (req, res) {
     return json(list);
   }
   if (action === 'get_series_categories') return json([{ category_id: '7', category_name: 'Drama' }]);
-  if (action === 'get_series') return json([{ series_id: 40, name: 'DE - Tides (2010)', category_id: '7', last_modified: '10', cover: 'http://img.test/s.jpg' }, { series_id: 41, name: 'Late Tides', category_id: '7', last_modified: '20' }].concat(more));
+  if (action === 'get_series') return json([{ series_id: 40, name: 'DE - Tides (2010)', category_id: '7', last_modified: '10', cover: 'http://img.test/s.jpg', plot: new Array(200).join('\u00e4 ') }, { series_id: 41, name: 'Late Tides', category_id: '7', last_modified: '20' }].concat(more));
   if (action === 'get_series_info') return json({ info: { plot: 'Of tides.' }, episodes: { '1': [{ id: '501', episode_num: 1, title: 'Tides S01E01 - Ebb', container_extension: 'mkv', season: 1 }, { id: '502', episode_num: 2, container_extension: 'mkv', season: 1 }] } });
   if (action === 'get_vod_info') return json({ info: { plot: 'A harbour.', duration_secs: 5400, audio: { codec_name: 'eac3', channels: 6 }, video: { codec_name: 'hevc', width: 3840 } } });
   res.writeHead(404); res.end();
@@ -173,7 +173,8 @@ function read(id) {
 
 function series(id) {
   var items = iptv.vodPage('series', id, '7', 0).items;
-  assert.deepEqual(items, [{ id: '41', n: 'Late Tides', c: '7', a: 20, pl: id }, { id: '40', n: 'Tides', c: '7', y: 2010, p: 'http://img.test/s.jpg', a: 10, pl: id }]);
+  assert.ok(/^\u00e4 \u00e4/.test(items[1].d) && Buffer.byteLength(items[1].d, 'utf8') <= 300, 'the start of the description');
+  assert.deepEqual(items, [{ id: '41', n: 'Late Tides', c: '7', a: 20, pl: id }, { id: '40', n: 'Tides', c: '7', y: 2010, p: 'http://img.test/s.jpg', a: 10, d: items[1].d, pl: id }]);
   assert.strictEqual(iptv.vod('vod', false).state, 'off', 'the films have a switch of their own');
   assert.strictEqual(iptv.vodPlay('series', id, '501', 'mkv').url, 'http://127.0.0.1:' + provider.address().port + '/series/sven/pa%20ss/501.mkv');
   assert.strictEqual(iptv.vodPlay('other', id, '501', 'mkv'), null);
