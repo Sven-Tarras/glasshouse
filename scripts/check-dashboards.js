@@ -990,8 +990,9 @@ async function visitServerTab(browser, base, problems) {
         /Private/.test(report.preview + report.copy) || ['model', 'webos', 'firmware', 'glasshouse'].some(k =>
           !report.preview.includes(expected[k]) || !report.copy.includes(expected[k]))) fail('TV compatibility report');
     for (const daily of [true, false]) {
-      await page.evaluate(d => renderUpdate({ ok: true, version: '1.0.0', state: 'current', writable: true, autoCheck: d, askOnTv: true }), daily);
+      await page.evaluate(d => renderUpdate({ ok: true, version: '1.0.0', state: 'current', writable: true, autoCheck: d, askOnTv: true, autoInstall: false }), daily);
       if (await page.locator('#upd-asktv').isVisible() !== daily) fail('Ask on the TV does not follow the daily check (' + daily + ')');
+      if (await page.locator('#upd-autoinst').isVisible() !== daily) fail('Install updates automatically does not follow the daily check (' + daily + ')');
     }
     await page.evaluate(() => { setServerSubView('advanced', false); q('srv-touchpad').hidden = false; });
     await page.locator('#ssh-keys .ssh-key').nth(1).waitFor();
@@ -1059,6 +1060,22 @@ async function visitServerTab(browser, base, problems) {
       await page.waitForFunction(v => !!document.getElementById('exp-fullscreen').dataset.on === v, on);
     }
     await page.unroute('**/api/control', respondFullscreen);
+    // The webOS 11 remote's switch: only where the TV has the filter, and off and on again without a question.
+    const keysRow = page.locator('#exp-nativekeyfilter-row'), keysBtn = page.locator('#exp-nativekeyfilter');
+    if (!await keysRow.isHidden()) fail('full remote keys offered without the native key filter');
+    const respondKeys = route => {
+      const req = route.request().postDataJSON();
+      if (req.action !== 'setNativeKeyFilterAllowed') return route.fallback();
+      return route.fulfill({ json: { ...summary, allowNativeKeyFilter: req.value } });
+    };
+    await page.route('**/api/control', respondKeys);
+    await page.evaluate(d => renderUpdate(d), { ...summary, allowNativeKeyFilter: true });
+    for (const on of [false, true]) {
+      if (await keysRow.isHidden() || !!(await keysBtn.getAttribute('data-on')) === on) fail('incorrect full remote keys state before press');
+      await keysBtn.click();
+      await page.waitForFunction(v => !!document.getElementById('exp-nativekeyfilter').dataset.on === v, on);
+    }
+    await page.unroute('**/api/control', respondKeys);
     const tileRow = page.locator('#exp-tilehiding-row');
     const tileBtn = page.locator('#exp-tilehiding');
     await page.evaluate(d => renderUpdate(d), { ...summary, allowTileHiding: null });
@@ -1166,6 +1183,13 @@ async function visitAppearance(browser, base, problems) {
   };
   await page.route(u => u.pathname === '/api/home', answer);
   await page.route('**/api/home/layout', save);
+  const sound = { ok: true, on: false, available: false, writable: true }, sent = [];
+  await page.route('**/api/notification-sound', route => route.fulfill({ json: sound }));
+  await page.route('**/api/control', route => {
+    sent.push(route.request().postDataJSON());
+    sound.on = sent[sent.length - 1].value === 'on';
+    return route.fulfill({ json: { ok: true } });
+  });
   try {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(base + '/?tab=appearance');
@@ -1209,8 +1233,16 @@ async function visitAppearance(browser, base, problems) {
     if (await pointer.textContent() !== 'On') fail('the pointer reads ' + await pointer.textContent() + ' by default');
     await pointer.click(); await page.locator('#appearance-pointer.idle').waitFor(); await ready();
     if (JSON.stringify(saved[saved.length - 1]) !== '{"showPointer":false}') fail('pointer saved ' + JSON.stringify(saved[saved.length - 1]));
+    const chime = page.locator('#appearance-sound');
+    if (await chime.isVisible()) fail('the notification sound is offered on a TV that cannot play it');
+    sound.available = true;
+    await page.evaluate(() => loadNoticeSound());
+    if (await chime.textContent() !== 'Off') fail('the notification sound reads ' + await chime.textContent() + ' by default');
+    await chime.click(); await page.locator('#appearance-sound.good:enabled').waitFor();
+    await chime.click(); await page.locator('#appearance-sound.idle:enabled').waitFor();
+    if (JSON.stringify(sent) !== '[{"action":"notificationSound","value":"on"},{"action":"notificationSound","value":"off"}]') fail('the notification sound sent ' + JSON.stringify(sent));
     // None of them is on the tab it came from.
-    if (await page.locator('#home-surface, #home-transparent-bars, #inputs-bar-transparent, #home-show-pointer').count()) fail('a setting is offered twice');
+    if (await page.locator('#notice-sound-row, #home-surface, #home-transparent-bars, #inputs-bar-transparent, #home-show-pointer').count()) fail('a setting is offered twice');
     if (process.env.SHOT) await page.locator('#appearancepane').screenshot({ path: process.env.SHOT });
     runs = false;
     await page.goto(base + '/?tab=appearance');
@@ -3427,12 +3459,6 @@ async function visitHomeOpensBarSetting(browser, base, problems) {
     if (JSON.stringify(saves) !== '[{"homeOpensBar":true}]') fail('saved ' + JSON.stringify(saves));
     await page.locator('#home-subnav button[data-home-view="appearance"]').click();
     if (!await page.locator('#home-bar-clock-row').isVisible()) fail('the Bar\'s own rows not shown');
-    bar.native = true;
-    await page.goto(base + '/?tab=home');
-    await page.locator('#home-subnav button[data-home-view="behavior"]').click();
-    await page.locator('#home-nav-sound-sel').waitFor();
-    if (!await pill.isVisible()) fail('not offered on webOS 11');
-    delete bar.native;
     bar.relay = 'Magic Remote only';
     await page.goto(base + '/?tab=home');
     await page.locator('#home-subnav button[data-home-view="behavior"]').click();

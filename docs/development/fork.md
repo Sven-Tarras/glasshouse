@@ -11,6 +11,7 @@ What this fork does beyond GlassHouse, kept on this page so that the pages it sh
 * **A guide that lists programmes twice:** Where a guide has a channel's programmes twice, a few minutes apart, one of the two is shown.
 * **Magic Remote pointer:** Switched off, it is hidden on the film and series pages and an uploaded launcher too.
 * **palmbus:** Off by default on webOS 11, where GlassHouse has it on. It cut the sound over ARC on other TVs, and can be switched on from the Server tab.
+* **Full remote keys (webOS 11):** Off by default, where GlassHouse has it on, so that an update does not put a filter in front of LG's own keys. It can be switched on from the Server tab.
 
 ## Films and series
 
