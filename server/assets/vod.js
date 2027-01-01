@@ -182,6 +182,9 @@
     if (overview.continuing && overview.continuing.length) {
       rows.push({ title: t('home.films.continue', 'Continue watching'), cat: 'continue', items: overview.continuing, more: false, col: 0 });
     }
+    if (overview.episodes && overview.episodes.length) {
+      rows.push({ title: t('home.series.episodes', 'New episodes of the favourites'), cat: 'episodes', items: overview.episodes, more: false, col: 0 });
+    }
     if (overview.favourites && overview.favourites.length) {
       rows.push({ title: t('home.films.favourites', 'Favourites'), cat: 'favourites', items: overview.favourites, more: false, col: 0 });
     }
@@ -189,9 +192,7 @@
     (overview.first || []).forEach(function (pl) {
       rows.push(keep && old[pl + '/first'] || { title: t('home.series.first', 'New series'), pl: pl, cat: 'first', items: [], more: true, loading: false, col: 0 });
     });
-    if (overview.episodes) {
-      if (overview.episodes.length) rows.push({ title: t('home.series.episodes', 'New episodes of the favourites'), cat: 'episodes', items: overview.episodes, more: false, col: 0 });
-    } else (overview.playlists || []).forEach(function (pl) {
+    if (!overview.episodes) (overview.playlists || []).forEach(function (pl) {
       rows.push(keep && old[pl + '/new'] || { title: t('home.films.new', 'Recently added'), pl: pl, cat: 'new', items: [], more: true, loading: false, col: 0 });
     });
     var lines = /** @type {any[]} */ (areaLines(overview.categories.map(function (c) {
@@ -202,11 +203,7 @@
       return r;
     })));
     // One line of them leaves room for the newest below; more come last.
-    if (lines.length === 1 && lines[0].few) {
-      rows.splice(rows[0] && rows[0].cat === 'continue' ? 1 : 0, 0, lines[0]);
-      // What is new before the favourites, which change less.
-      rows = rows.filter(function (r) { return r.cat !== 'favourites'; }).concat(rows.filter(function (r) { return r.cat === 'favourites'; }));
-    }
+    if (lines.length === 1 && lines[0].few) rows.splice(rows[0] && rows[0].cat === 'continue' ? 1 : 0, 0, lines[0]);
     else rows = rows.concat(lines);
     var top = 0;
     rows.forEach(function (r) {

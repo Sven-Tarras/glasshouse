@@ -8067,15 +8067,15 @@ async function visitSeries(browser, base, problems) {
     await page.goto(base + '/assets/vod.html?kind=series');
     await page.waitForSelector('.film.on .ep', { timeout: 4000 });
     if (await page.locator('.film.on .ep').textContent() !== 'S1 E2') fail('Continue watching does not name the episode');
-    // New series under Continue watching; Yellow makes a favourite, whose row comes in between without moving the focus.
+    // New series under Continue watching; Yellow makes a favourite, whose rows come in between without moving the focus.
     await key(40); await key(39);
     if (!await waitUntil(page, async () => await page.locator('.row.on .h').textContent() === 'New series' && await page.locator('#title').textContent() === 'Series 9')) fail('new series: ' + await page.locator('#title').textContent());
     await key(405);
-    if (!await waitUntil(page, () => page.evaluate(() => window.TVWebFilms.state().rows[1].cat === 'favourites'))) fail('Yellow added no favourite');
+    if (!await waitUntil(page, () => page.evaluate(() => window.TVWebFilms.state().rows[2].cat === 'favourites'))) fail('Yellow added no favourite');
     if (await page.locator('#title').textContent() !== 'Series 9') fail('a favourite added moved the focus to ' + await page.locator('#title').textContent());
-    if (await page.evaluate(() => window.TVWebFilms.state().rows.map(r => r.cat).join(' ')) !== 'continue favourites first episodes') fail('the rows with a favourite: ' + await page.evaluate(() => window.TVWebFilms.state().rows.map(r => r.cat).join(' ')));
+    if (await page.evaluate(() => window.TVWebFilms.state().rows.map(r => r.cat).join(' ')) !== 'continue episodes favourites first') fail('the rows with a favourite: ' + await page.evaluate(() => window.TVWebFilms.state().rows.map(r => r.cat).join(' ')));
     if (await page.locator('.film.on .fav').count() !== 1) fail('the favourite has no star');
-    await key(38); await key(38);
+    await key(38); await key(38); await key(38);
     await key(13);
     await focus('Season 1 Part 1-2', 'the episode to go on with');
     await key(39); await focus('Season 2 Part 2-1', 'Right to the next season');
