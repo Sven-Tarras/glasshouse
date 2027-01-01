@@ -7987,7 +7987,7 @@ async function visitFilms(browser, base, problems) {
     await key(40); await reads('Films 2026', 'Down did not reach the first category');
     await key(13); await walls('Film 1-0', 'OK on a category');
     if (!await waitUntil(page, async () => await page.locator('#wPlot').textContent() === 'A harbour.')) fail('the description does not stand over the wall');
-    await key(40, 7); await key(39); await walls('Film 1-57', 'Down and Right on the wall');
+    await key(40, 5); await key(39); await walls('Film 1-51', 'Down and Right on the wall');
     if (!await waitUntil(page, () => asked.includes('1/1'))) fail('the next page was not read near the end of the wall');
     if (await page.locator('#wallTiles .film').count() > 60) fail('films far from the focus are drawn on the wall');
     await key(403);

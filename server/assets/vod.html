@@ -65,29 +65,25 @@ body{font-family:'Manrope',sans-serif;color:#ece7df;-webkit-font-smoothing:antia
 
 #wBack{position:absolute;right:0;top:0;width:1100px;height:420px;overflow:hidden}
 #wBack img{width:1100px;height:619px;object-fit:cover;opacity:.55}
-#wShade{position:absolute;right:0;top:0;width:1102px;height:421px;background:-webkit-linear-gradient(left,#000,rgba(0,0,0,0) 65%),-webkit-linear-gradient(bottom,#000,rgba(0,0,0,0) 60%);background:linear-gradient(to right,#000,rgba(0,0,0,0) 65%),linear-gradient(to top,#000,rgba(0,0,0,0) 60%)}
-#wTitle{position:absolute;left:90px;top:44px;width:1240px;font-family:'Outfit';font-weight:300;font-size:56px;line-height:70px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#wFacts{position:absolute;left:90px;top:120px;width:1240px;font-size:25px;line-height:36px;color:#a8a195;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#wPlot{position:absolute;left:90px;top:168px;width:1160px;font-size:25px;line-height:37px;height:111px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
-#wLine{position:absolute;left:90px;top:310px;width:1740px;height:40px;line-height:40px;white-space:nowrap}
-#wName{display:inline-block;font-weight:600;font-size:28px}
+#wShade{position:absolute;right:0;top:0;width:1102px;height:421px;background:-webkit-linear-gradient(left,#000,rgba(0,0,0,.6) 60%,rgba(0,0,0,0) 100%),-webkit-linear-gradient(bottom,#000,rgba(0,0,0,0) 60%);background:linear-gradient(to right,#000,rgba(0,0,0,.6) 60%,rgba(0,0,0,0) 100%),linear-gradient(to top,#000,rgba(0,0,0,0) 60%)}
+#wTitle{position:absolute;left:90px;top:24px;width:1300px;font-family:'Outfit';font-weight:300;font-size:50px;line-height:64px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#wFacts{position:absolute;left:90px;top:90px;width:1300px;font-size:24px;line-height:34px;color:#a8a195;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#wPlot{position:absolute;left:90px;top:130px;width:1460px;font-size:25px;line-height:36px;max-height:72px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+#wLine{position:absolute;left:90px;top:217px;width:1740px;height:40px;line-height:40px;white-space:nowrap}
+#wName{display:inline-block;font-weight:600;font-size:27px}
 #wCount{display:inline-block;margin-left:16px;font-size:22px;color:#a8a195}
 #wNext{position:absolute;right:0;top:0;font-size:22px;color:#a8a195}
-#wallWrap{position:absolute;left:0;top:364px;width:1920px;height:640px;overflow:hidden}
-#wallTiles{position:absolute;left:90px;top:8px;-webkit-transition:-webkit-transform .18s ease-out;transition:transform .18s ease-out}
-#wallTiles .film{width:200px;height:300px}
-#wallTiles .film .from{font-size:20px}
-.searching #wTitle{top:144px;font-size:40px;line-height:52px}
-.searching #wFacts{top:198px}
-.searching #wPlot{top:238px;height:74px;-webkit-line-clamp:2}
-.searching #wLine{top:322px}
+#wallWrap{position:absolute;left:0;top:262px;width:1920px;height:748px;overflow:hidden}
+#wallTiles{position:absolute;left:90px;top:6px;-webkit-transition:-webkit-transform .18s ease-out;transition:transform .18s ease-out}
+#wallTiles .film{width:156px;height:234px}
+.searching #wTitle,.searching #wFacts,.searching #wPlot{width:1120px}
 #menu{position:absolute;left:0;top:0;width:640px;height:1080px;background:#121110;padding:64px 0 0 60px;display:none}
 #menu.show{display:block}
 #menu h3{font-family:'Outfit';font-weight:300;font-size:44px;margin:0 0 26px 30px}
 #menuList{position:relative;height:880px;overflow:hidden}
 .mi{height:68px;line-height:68px;padding:0 30px;margin-right:40px;border-radius:12px;font-size:27px;color:#c9c3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mi.on{background:#ece7df;color:#141210}
-#query{position:absolute;left:90px;top:44px;width:900px;height:84px;padding:0 30px;border:0;border-radius:14px;background:#24221f;color:#ece7df;font-family:'Manrope';font-size:34px;outline:none}
+#query{position:absolute;right:90px;top:32px;width:560px;height:76px;padding:0 30px;border:0;border-radius:14px;background:#24221f;color:#ece7df;font-family:'Manrope';font-size:34px;outline:none}
 #query:focus{box-shadow:0 0 0 4px #ece7df}
 
 #back{position:absolute;left:0;top:0;width:1920px;height:1080px;background-size:cover;background-position:center 20%;opacity:.3}

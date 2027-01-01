@@ -16,7 +16,7 @@
   // The first page (vod.html): a poster's width with its gap, those across, the heights of its lines and of their view.
   var FILM_W = 180, ACROSS = 9, POSTERS_H = 322, YEARS_H = 112, MORE_H = 54, TITLE_H = 54, ROWS_VIEW = 822;
   var YEARS_ACROSS = 5, MORE_ACROSS = 5;
-  var COLUMNS = 8, WALL_W = 220, WALL_H = 320;
+  var COLUMNS = 10, LINES = 3, WALL_W = 176, WALL_H = 250;
   // How long the focus rests on a film before its description is asked for, and how many are kept.
   var ABOUT_MS = 450, ABOUTS_KEPT = 60;
   var BEAT_MS = 5000, FRONT_WAIT_MS = 10000;
@@ -528,9 +528,9 @@
     // The category's own list grows under it, and was replaced when the films came.
     if (w.row && !w.sort) w.items = w.row.items;
     if (line < w.top) w.top = line;
-    if (line > w.top + 1) w.top = line - 1;
+    if (line > w.top + LINES - 1) w.top = line - LINES + 1;
     if (w.row && !w.sort && w.at + COLUMNS * 5 > w.items.length) need(w.row);
-    w.items.slice(0, (w.top + 4) * COLUMNS).forEach(function (f, j) {
+    w.items.slice(0, (w.top + LINES + 1) * COLUMNS).forEach(function (f, j) {
       if (j < (w.top - 1) * COLUMNS) return;
       var key = tileKey(j, f);
       if (j === w.at && !typing) focus = key;
@@ -540,8 +540,7 @@
         tile.style.top = Math.floor(j / COLUMNS) * WALL_H + 'px';
         tile.onclick = function () { if (menu) return; w.at = j; $('query').blur(); renderWall(); openFilm(); };
         tile.onmousemove = function () {
-          // The line below the second is only partly in view: focusing it would scroll the wall under the pointer.
-          if (menu || w.at === j || Math.floor(j / COLUMNS) > w.top + 1 || Math.floor(j / COLUMNS) < w.top || document.activeElement === $('query')) return;
+          if (menu || w.at === j || document.activeElement === $('query')) return;
           w.at = j;
           renderWall();
         };
