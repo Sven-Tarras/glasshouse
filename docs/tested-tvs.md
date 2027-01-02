@@ -1,6 +1,6 @@
 # Tested TVs
 
-Glasshouse has been tried on more than 140 TV models, from 2015 to 2026. Any rooted LG TV on webOS 2.2 to 11 should work, even if it is not listed here.
+Glasshouse has been tried on more than 150 TV models, from 2015 to 2026. Any rooted LG TV on webOS 2.2 to 11 should work, even if it is not listed here.
 
 ## Find your TV
 
@@ -10,10 +10,12 @@ Glasshouse has been tried on more than 140 TV models, from 2015 to 2026. Any roo
 
     | Model | webOS | Firmware | Notes |
     | :---- | :---- | :------- | :---- |
+    | OLED55B65LA | 11.2.0 | 43.22.53 | No firewall. [Report](https://github.com/rorygallagher2024/glasshouse/issues/3221) |
     | OLED65B6EUA | 11.2.0 | 43.21.88 | Rooted with ManifestBro. [Report](https://github.com/rorygallagher2024/glasshouse/issues/3076) |
     | OLED55C61LA | 11.2.0 | 43.21.79 | Rooted with DualBro. |
     | OLED55C6PSA | 11.2.0 | 43.22.54 | Rooted with ManifestBro. [Report](https://github.com/rorygallagher2024/glasshouse/issues/3025) |
     | OLED65C6AUA | 11.2.0 | 43.22.38 | Rooted with SlopBro. [Report](https://github.com/rorygallagher2024/glasshouse/issues/3016) |
+    | OLED77C64LA | 11.2.0 | 43.21.81 | Rooted with ManifestBro. |
     | OLED77C6HUP | 11.1.0, 11.2.0 | 43.11.66, 43.21.81 | Rooted with SlopBro. [Report](https://github.com/rorygallagher2024/glasshouse/issues/1826), [another](https://github.com/rorygallagher2024/glasshouse/issues/3156) |
     | OLED65G69LS | 11.2.0 | 43.22.38 | [Report](https://github.com/rorygallagher2024/glasshouse/pull/1909) |
     | OLED65G6WUA | 11.1.0 | 43.10.69 | Rooted with SlopBro. [Report](https://github.com/rorygallagher2024/glasshouse/issues/1752) |
@@ -102,12 +104,13 @@ Glasshouse has been tried on more than 140 TV models, from 2015 to 2026. Any roo
     | OLED55C24LA | 10.3.1 | 33.31.68 | [Report](https://github.com/rorygallagher2024/glasshouse/issues/1874) |
     | OLED55C25LB | 10.3.1 | 33.31.68 |  |
     | OLED65C2PSC | 7.3.1 | 03.33.65 | [Report](https://github.com/rorygallagher2024/glasshouse/issues/1874) |
-    | OLED65C2PUA | 9.2.2 | 23.25.55 | [Report](https://github.com/rorygallagher2024/glasshouse/issues/3035) |
+    | OLED65C2PUA | 9.2.2, 11.2.0 | 23.25.55, 43.22.27 | Rooted with ManifestBro on webOS 11.2.0. [Report](https://github.com/rorygallagher2024/glasshouse/issues/3035), [another](https://github.com/rorygallagher2024/glasshouse/issues/3217) |
     | OLED55CS6LA | 10.2.2 | 33.22.80 | [Report](https://github.com/rorygallagher2024/glasshouse/issues/1871) |
     | OLED65CSPSA | 10.3.0 | 33.31.20 |  |
     | OLED55G26LA | 10.2.2 | 33.22.80 | Rooted with ManifestBro. [Report](https://github.com/rorygallagher2024/glasshouse/issues/3018) |
     | OLED55G2PSA | 10.3.1 | 33.31.68 |  |
     | OLED65G29LA | 7.4.0 | 04.40.90 |  |
+    | OLED65G2PUA | 11.2.0 | 43.22.27 | Rooted with ManifestBro. [Report](https://github.com/rorygallagher2024/glasshouse/issues/3195) |
     | OLED83G2PUA | 11.2.0 | 43.22.27 | Rooted with ManifestBro. [Report](https://github.com/rorygallagher2024/glasshouse/issues/3029) |
     | 42LX3Q6LA |  | 33.31.68 | LG OLED Flex. |
     | 55NANO763QA | 7.6.0 | 04.60.85 | [Report](https://github.com/rorygallagher2024/glasshouse/issues/2088) |
@@ -135,6 +138,7 @@ Glasshouse has been tried on more than 140 TV models, from 2015 to 2026. Any roo
     | OLED65C14LB | 6.5.3 | 03.53.45 | Rooted with SlopBro. |
     | OLED65C15LA | 6.5.3 | 03.53.45 |  |
     | OLED65C1PTB | 6.5.3 | 03.53.45 | Rooted with SlopBro. Only installing has been checked. [Report](https://github.com/rorygallagher2024/glasshouse/issues/3127) |
+    | OLED77C1PUB | 6.5.3 | 03.53.45 | Rooted with SlopBro. [Report](https://github.com/rorygallagher2024/glasshouse/issues/3223) |
     | OLED77G16LA | 6.5.3 | 03.53.45 | Rooted with ManifestBro. [Report](https://github.com/rorygallagher2024/glasshouse/issues/3095) |
     | OLED55G19LA | 6.5.3 | 03.53.45 | The advertising ID stays the same when reset. |
     | 48LX1Q6LA | 10.2.2 | 33.22.80 | Rooted with ManifestBro. [Report](https://github.com/rorygallagher2024/glasshouse/issues/3092) |
@@ -143,7 +147,7 @@ Glasshouse has been tried on more than 140 TV models, from 2015 to 2026. Any roo
     | 43UP80006LA | 6.5.3 | 03.53.45 |  |
     | 50UP81006LR | 6.5.0 | 03.51.16 |  |
 
-??? tvs "**2020** BX, CX, GX, NANO79, UN70, UN73, Furrion FDUP"
+??? tvs "**2020** BX, CX, GX, NANO79, NANO91, UN70, UN73, Furrion FDUP"
 
     | Model | webOS | Firmware | Notes |
     | :---- | :---- | :------- | :---- |
@@ -156,6 +160,7 @@ Glasshouse has been tried on more than 140 TV models, from 2015 to 2026. Any roo
     | OLED77CX6LA | 5.5.0 | 04.50.90 |  |
     | OLED77CXAUA | 5.6.0 | 04.60.65 | Rooted with faultmanager. |
     | 43NANO793NE | 5.6.2 | 04.64.00 | Rooted with SlopBro. [Report](https://github.com/rorygallagher2024/glasshouse/issues/3083) |
+    | 55NANO916NA | 5.6.2 | 04.64.00 | Glasshouse Bar and the AirPlay remote action worked with Glasshouse 0.203.0. |
     | OLED55GX6LA | 5.6.2 | 04.64.00 |  |
     | 75UN7070PUC | 5.6.1 | 04.63.25 | Rooted with SlopBro. |
     | 43UN73003LC | 5.6.2 | 04.64.00 | [Report](https://github.com/rorygallagher2024/glasshouse/pull/931) |

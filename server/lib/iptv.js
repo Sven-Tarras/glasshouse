@@ -45,6 +45,7 @@ var timeshift = require('./iptv-timeshift');
 var iptvReminders = require('./iptv-reminders');
 var iptvRecordings = require('./iptv-recordings');
 var radioSound = require('./iptv-radiosound');
+var stationsLib = require('./iptv-stations');
 /** @type {typeof import('./iptv-hls') | null} */
 var secureHlsMod = null;
 var secureHlsInitOpts = null;
@@ -190,6 +191,8 @@ var nodePath = process.execPath;
 var niceBin = null;
 var launchFn = function (fn) { fn(); };
 var clientsFn = function () { return []; };
+/** @type {((url: string, cb: (err: Error | null, doc?: any) => void) => void) | null} */
+var getJsonFn = null;
 var version = '';
 var nowMs = Date.now;
 var catchupMs = null;
@@ -295,7 +298,7 @@ function rmTree(p, cb) {
   });
 }
 
-function loadState() {
+function loadState(tunerReady) {
   mkdirs(dir);
   try { fs.chmodSync(dir, 448); } catch (e) {}
   // The path as the worker, another process, must see it: the emulator maps
@@ -344,7 +347,7 @@ function loadState() {
   cache = { meta: {}, added: {}, nownext: {}, groups: {}, vod: {}, series: {} };
   lineupCache = null;
   iptvLogos.load(config.tunerLogos === true);
-  tuner.load(config.tuner !== false);
+  if (!tunerReady) tuner.load(config.tuner !== false);
   placeTuner();
   config.playlists.forEach(function (p) {
     loadCurrent(p.id);
@@ -985,6 +988,11 @@ function makeJob(type, p) {
   job.tmp = path.join(plDir(p.id), job.name);
   if (type === 'playlist') {
     job.source = sourceOf(p);
+    if (p.kind === 'm3u') job.source.name = p.label;
+    // A country's most played stations change daily: those in the lineup are read with them in any case.
+    if (p.kind === 'radiobrowser' && !p.stations) {
+      job.keep = lineupLib.trackedKeys(selection, p.id).map(function (k) { return { key: k.key, name: k.name }; });
+    }
     job.prev = cur.snap ? path.join(plDir(p.id), cur.snap) : null;
   } else if (isVod(type)) {
     if (!vodWanted(type, p)) return null;
@@ -1582,15 +1590,6 @@ function onlineSource(c) {
   return !c.tuner ? c : (c.sources || []).filter(function (s) { return !s.tuner && !s.off; })[0] || null;
 }
 
-// The TV's own logos are colour pictures, as a receiver's picons are. One found for it is drawn as the owner's choice of logo colours says.
-function tunerLogoUrl(id) { return '/api/iptv/logo?pl=' + tuner.ID + '&id=' + encodeURIComponent(id) + (tuner.isFound(id) ? '&look=found' : '&look=plate'); }
-
-// The logo of a channel as LG calls it, for Home's Channels row, or null.
-function tunerLogo(channelId) {
-  var key = tuner.keyFor(channelId), c = key && tuner.channel(key), id = c ? tuner.logoId(c) : '';
-  return id ? tunerLogoUrl(id) : null;
-}
-
 // A lineup channel as Home and the dashboards show it.
 function itemOf(c) {
   var item = { id: c.id, pl: c.pl, key: c.key, name: c.name, group: c.group || '', number: c.number ? String(c.number) : '' };
@@ -1598,7 +1597,7 @@ function itemOf(c) {
     item.tuner = c.tuner;
     // Never in the page: LG's Live TV alone can show it.
     if (c.lg) item.lg = true;
-    if (c.logo) item.logo = tunerLogoUrl(c.logo);
+    if (c.logo) item.logo = tuner.logoUrl(c.logo);
   }
   var added = cache.added[c.pl];
   var a = added && added.channels && added.channels[c.key];
@@ -1722,6 +1721,8 @@ function publicPlaylist(p) {
     host: hostOf(p.kind === 'm3u' ? p.url : p.server),
     readHours: p.kind === 'm3u' ? p.readHours || 0 : 0,
     country: p.kind === 'radiobrowser' ? radioCountryOf(p.url) : null,
+    // How many stations were picked one by one (lib/iptv-stations), null for a country's list.
+    stations: p.kind === 'radiobrowser' && p.stations ? p.stations.length : null,
     hasGuideLink: !!p.guide,
     extraGuides: (p.extraGuides || []).map(function (url) { return !!url; }),
     channels: meta ? meta.channels : null,
@@ -1801,6 +1802,31 @@ function keepsLoginElsewhere(body, p, next) {
 }
 
 /*
+ * A station picked for a source is wanted in the lineup, so it goes there with
+ * no second choosing, and one taken out of the source leaves it. was: those
+ * picked before. False where the lineup had no room.
+ */
+function stationsToLineup(p, was) {
+  function idSet(list) { var out = {}; list.forEach(function (s) { out[s.id] = true; }); return out; }
+  var before = idSet(was), after = idSet(p.stations), room = true;
+  var gone = was.filter(function (s) { return !after[s.id] && getLineup().byId[p.id + ':' + stationsLib.key(s.id)]; });
+  var fresh = p.stations.filter(function (s) { return !before[s.id]; });
+  if (gone.length) setLineup({ action: 'remove', ids: gone.map(function (s) { return p.id + ':' + stationsLib.key(s.id); }) }, function () {});
+  if (fresh.length) {
+    setLineup({ action: 'add', channels: fresh.map(function (s) { return { pl: p.id, key: stationsLib.key(s.id), name: s.name }; }) },
+      function (r) { room = r.ok; });
+  }
+  return room;
+}
+
+// Stations to pick from by name (q, cc), or those a source has (pl).
+function radioStations(query, cb) {
+  if (!query.pl) return stationsLib.search(query.q, query.cc, getJsonFn, cb);
+  var p = playlist(query.pl);
+  cb(p && p.stations ? { ok: true, stations: p.stations } : { ok: false, error: 'no-playlist' });
+}
+
+/*
  * add, edit, remove, refresh, refresh-guide. A password is write-only: an edit without one
  * keeps the one stored, but for one that moves the source to another server.
  */
@@ -1815,7 +1841,14 @@ function playlistsAction(body, cb) {
     var label = str(body.label, 40) || (p && p.label) || '';
     var next = { id: p ? p.id : newId(), kind: kind, label: label, generation: p ? (p.generation || 0) + 1 : 1,
       due: {}, state: p ? p.state || {} : {}, loginRefused: false };
-    if (kind === 'm3u' || kind === 'radiobrowser') {
+    // Radio stations picked one by one, or kept from before where an edit sends neither them nor a link.
+    var picked = kind === 'radiobrowser' && (body.stations !== undefined || (!body.url && p && p.stations));
+    if (picked) {
+      next.stations = body.stations === undefined ? p.stations : stationsLib.chosen(body.stations);
+      if (!next.stations) return cb({ ok: false, error: 'stations' });
+      next.url = stationsLib.url(next.stations);
+      if (!label) next.label = 'Internet Radio';
+    } else if (kind === 'm3u' || kind === 'radiobrowser') {
       next.url = body.url !== undefined && body.url !== '' ? httpUrl(body.url) : p && p.kind === kind ? p.url : '';
       if (!next.url) return cb({ ok: false, error: 'url' });
       var every = body.readHours !== undefined ? +body.readHours : p && p.readHours || 0;
@@ -1893,7 +1926,8 @@ function playlistsAction(body, cb) {
     // The edited source is read now; the last good snapshot stays until then.
     enqueue('playlist', next.id, true);
     changed();
-    return cb({ ok: true, id: next.id, playlist: publicPlaylist(next) });
+    var placed = !next.stations || stationsToLineup(next, p && p.stations || []);
+    return cb({ ok: true, id: next.id, playlist: publicPlaylist(next), lineupFull: !placed });
   }
   if (action === 'remove') {
     var gone = playlist(body.id);
@@ -4784,6 +4818,7 @@ function init(opts) {
   if (opts.launch) launchFn = opts.launch;
   if (opts.clients) clientsFn = opts.clients;
   if (opts.version) version = opts.version;
+  if (opts.getJson !== undefined) getJsonFn = opts.getJson;
   throughTv = opts.oldPlayer === true;
   secureHlsInitOpts = { clients: function () { return clientsFn(); }, ua: timeshift.UA };
   if (secureHlsMod) secureHlsMod.init(secureHlsInitOpts);
@@ -4847,12 +4882,14 @@ function resumeOwnerWork() {
   });
 }
 
-function start() {
+function start(tunerRevision) {
   if (started) return;
   started = true;
-  try { loadState(); } catch (e) { console.error('iptv: could not read its state: ' + e.message); }
+  try { loadState(tunerRevision !== undefined); } catch (e) { console.error('iptv: could not read its state: ' + e.message); }
   if (timeshiftMode() !== 'off') timeshift.clean();
   catchUp();
+  // Keep the tuner cache and Home revision from before the guide opened.
+  if (tunerRevision !== undefined) revision = tunerRevision;
   resumeOwnerWork();
   resumeGuide();
   iptvLogos.want(tuner.withoutLogo());
@@ -4976,6 +5013,7 @@ module.exports = {
   tracks: tracksOf,
   subtitles: subtitlesOf,
   radioMeta: radioMeta,
+  radioStations: radioStations,
   soundPick: soundPick,
   timeshiftStats: timeshiftStats,
   setTimeshift: setTimeshift,
@@ -5008,7 +5046,7 @@ module.exports = {
   tunerId: tuner.ID,
   tunerItem: tunerItem,
   tunerHereItem: tunerHereItem,
-  tunerLogo: tunerLogo,
+  tunerLogo: tuner.channelLogo,
   tunerChannelId: tunerChannelId,
   tunerLocked: tunerLocked,
   watchedTv: watchedTv,

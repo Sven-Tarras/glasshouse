@@ -19,7 +19,7 @@ The overview shows the installed version, how much memory the Glasshouse server 
 | **Install updates automatically** | Installs a new version by itself, three days after it comes out. Useful for a TV nobody looks after. |
 | **Update pop-up** | Offers it in this browser |
 
-Automatic updates are installed while the TV is off. Many TVs stop completely when switched off, so those update about a minute after you next switch them on. Glasshouse restarts to finish, which takes a few seconds. An update waits while a channel is playing or a recording is running or about to start.
+Automatic updates are installed while the TV is off. When one is waiting, the top of the tab says from which day. Many TVs stop completely when switched off, so those update about a minute after you next switch them on. Glasshouse restarts to finish, which takes a few seconds. An update waits while a channel is playing or a recording is running or about to start.
 
 If you installed with `deploy.sh`, **Roll back** returns to the version before. [Updating](../managing.md#updating) has other ways.
 
@@ -34,7 +34,6 @@ If you installed with `deploy.sh`, **Roll back** returns to the version before. 
 | :-- | :-- |
 | **Password** | Asks for a password on other devices. Each stays signed in for 90 days. |
 | **Watch time** | Counts how long each app and input is used, for the [Metrics tab](metrics.md#watch-time) |
-| **Screen glow** | Lets dashboards take their [glow](index.md#screen-glow) from the TV's picture |
 
 Forgotten the password? Switch it off on the TV, in the Glasshouse app under **System → Settings**.
 
@@ -75,6 +74,12 @@ What Glasshouse stands for, with links to report a problem, the source code, the
 You don't need to change anything here for everyday use.
 
 ![Advanced: the dashboard port and time server under Network, Pointer input under Touchpad, Prometheus metrics, the web app debugger and SSH keys under Developer, then the experimental features](../screenshots/server-advanced.png)
+
+### Automatic updates
+
+Shown only while **Install updates automatically** is on.
+
+* **Wait before installing:** how long a version must be out before it is installed: **Straight away**, 1, 2, 3, 5 or 7 days. Three days is recommended.
 
 ### Network
 

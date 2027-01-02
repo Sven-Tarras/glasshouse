@@ -46,6 +46,14 @@ let updViaHomebrewChannel = false;
 // What the last install or rollback came to, kept across re-renders until the next action.
 let updArrival = '';
 
+const AUTO_INSTALL_DAYS = [0, 1, 2, 3, 5, 7];
+
+function autoInstallDelayLabel(days) {
+  if (days === 0) return t('server.autoInstall.delay.immediate', 'Straight away');
+  if (days === 1) return t('server.autoInstall.delay.oneDay', '1 day');
+  return t('server.autoInstall.delay.days', '{n} days', { n: days });
+}
+
 function renderUpdate(d) {
   const pill = q('upd-pill'), desc = q('upd-desc'), msg = q('upd-msg');
   const inst = q('upd-install'), roll = q('upd-rollback'), chk = q('upd-check');
@@ -73,6 +81,15 @@ function renderUpdate(d) {
   desc.textContent = !d.available ? ''
     : t('server.available', 'v{version} is out. Installing it replaces the server and restarts it.', { version: d.latest });
   desc.hidden = !d.available;
+  // Kept as it was by an answer that leaves it out.
+  if (d.autoInstallNext !== undefined) {
+    const next = d.available && !working ? d.autoInstallNext : null;
+    q('upd-when').hidden = !next;
+    q('upd-when').textContent = !next ? ''
+      : next.at ? t('server.auto.from', 'v{version} installs by itself from {date}, while the TV is off or just after it is switched on.',
+        { version: next.version, date: new Date(next.at).toLocaleDateString(undefined, { day: 'numeric', month: 'long' }) })
+        : t('server.auto.next', 'v{version} installs by itself the next time the TV is off, or just after it is next switched on.', { version: next.version });
+  }
   renderWhatsNew(d);
   if (d.daemon !== undefined) {
     renderServerHealth(d.daemon);
@@ -102,6 +119,17 @@ function renderUpdate(d) {
       disabled: !d.writable
     });
     q('upd-autoinst-row').hidden = !d.autoCheck;
+    const delaySel = q('upd-autodelay');
+    q('upd-autodelay-box').hidden = !(d.autoCheck && d.autoInstall);
+    const days = typeof d.autoInstallDays === 'number' ? d.autoInstallDays : 3;
+    const list = AUTO_INSTALL_DAYS.includes(days) ? AUTO_INSTALL_DAYS : AUTO_INSTALL_DAYS.concat(days).sort((a, b) => a - b);
+    const html = list.map(n => `<option value="${n}">${esc(autoInstallDelayLabel(n))}</option>`).join('');
+    if (delaySel.innerHTML !== html) delaySel.innerHTML = html;
+    delaySel.value = String(days);
+    delaySel.disabled = !d.writable;
+    // The General view names the usual three days only while that is the wait.
+    q('upd-autoinst-3').hidden = days !== 3;
+    q('upd-autoinst-own').hidden = days === 3;
   }
 
   // Answers from actions that predate the setting leave it as it was.
@@ -163,19 +191,8 @@ function renderUpdate(d) {
       disabled: !d.writable
     });
   }
-  if (typeof d.screenGlowAllowed === 'boolean') {
-    // A TV with no capture service has nothing to switch: the row says so.
-    const none = d.screenGlowSupported === false;
-    q('srv-glow').hidden = none;
-    q('srv-glow-none').hidden = !none;
-    updateToggle('srv-glow', {
-      cls: d.screenGlowAllowed ? 'good' : 'idle',
-      label: d.screenGlowAllowed ? t('common.on', 'On') : t('common.off', 'Off'),
-      on: d.screenGlowAllowed,
-      disabled: !d.writable
-    });
-    glowAllowed(d.screenGlowAllowed && !none, !none);
-  }
+  // null until the TV has been asked for a capture.
+  if (d.screenGlowSupported !== undefined) glowOffer(d.screenGlowSupported !== false);
   if (d.watchHistory) {
     updateToggle('srv-watch', {
       cls: d.watchHistory.enabled ? 'good' : 'idle',
@@ -649,6 +666,13 @@ async function toggleAutoInstall() {
   if (r && r.ok) renderUpdate(r); else loadUpdate();
 }
 
+async function setAutoInstallDelay(value) {
+  const sel = q('upd-autodelay');
+  sel.disabled = true;
+  const r = await sendCommand('updateAutoInstallDelay', Number(value));
+  if (r && r.ok) renderUpdate(r); else loadUpdate();
+}
+
 // ---- update pop-up ----
 /*
  * Off until switched on, and kept in this browser: the pop-up only ever shows
@@ -942,13 +966,6 @@ async function toggleWatchTime() {
   const b = q('srv-watch');
   b.disabled = true;
   const r = await sendCommand('setHistoryEnabled', !b.dataset.on);
-  if (r && r.ok) renderUpdate(r); else loadUpdate();
-}
-
-async function toggleScreenGlowAllowed() {
-  const b = q('srv-glow');
-  b.disabled = true;
-  const r = await sendCommand('setScreenGlowAllowed', !b.dataset.on);
   if (r && r.ok) renderUpdate(r); else loadUpdate();
 }
 
